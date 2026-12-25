@@ -1,0 +1,603 @@
+import {records, RecordConflict, custom, lookup, dictionaryHealth} from './storage.mjs';
+import {dictionaryRows, keyOf, wordFilter} from './core.mjs';
+import {download, exportWords} from './downloads.mjs';
+import {createReader} from './reader.mjs';
+import {createBooks} from './books.mjs';
+import {prefs} from './reading-store.mjs';
+import {renderDetail, resetDetail} from './lexicon.mjs';
+import {renderOpen, renderLemma, clearOpen, dictionarySenses, formatSense, formatSenses} from './open-dictionary.mjs';
+import {phonetics, pronunciationList} from './phonetics.mjs';
+
+const $ = id => document.getElementById(id);
+const icon = name => './assets/icons.svg#' + name;
+let items = [], online = false, notification;
+const reader = createReader({onSelect: (r, range) => showCard('selection', r, range),
+  onChange: closeCard, onRelayout: detachSelection, toast});
+const books = createBooks({reader, ask, toast});
+const changes = typeof BroadcastChannel === 'function' ? new BroadcastChannel('pdf-vocab-sync') : null;
+changes?.addEventListener('message', () => refresh());
+function toast(message, error = false) {
+  clearTimeout(notification);
+  $('toast').textContent = message;
+  $('toast').hidden = false;
+  $('toast').style.background = error ? '#90392d' : '';
+  notification = setTimeout(() => { $('toast').hidden = true; }, error ? 4800 : 2350);
+}
+function storageError() {
+  $('storage-status').classList.add('error');
+  $('storage-status').querySelector('span').textContent = '请检查浏览器的本地存储权限';
+  toast('无法读写 IndexedDB，请检查浏览器权限和可用空间。', true);
+}
+
+const narrow = matchMedia('(max-width: 850px)');
+const notesButton = $('show-notes');
+let sidebarVisible = prefs.get('showNotes') !== false;
+function updateNotes(openDrawer = false) {
+  const visible = narrow.matches ? openDrawer : sidebarVisible;
+  $('notes').hidden = !visible;
+  document.body.classList.toggle('drawer', openDrawer);
+  $('shade').hidden = !openDrawer;
+  const label = visible ? '隐藏生词本' : '显示生词本';
+  notesButton.querySelector('span').textContent = label;
+  notesButton.title = label;
+  notesButton.setAttribute('aria-label', label);
+  notesButton.setAttribute('aria-expanded', String(visible));
+}
+function closeDrawer() {
+  if ($('shade').hidden) return;
+  updateNotes();
+  notesButton.focus();
+}
+notesButton.onclick = () => {
+  if (narrow.matches) return updateNotes($('notes').hidden);
+  sidebarVisible = !sidebarVisible;
+  prefs.set('showNotes', sidebarVisible);
+  updateNotes();
+};
+$('hide-notes').onclick = $('shade').onclick = closeDrawer;
+narrow.addEventListener('change', () => updateNotes());
+updateNotes();
+
+function sourceLabel(entry) {
+  return [entry.filename, entry.page && '第 ' + entry.page + ' 页'].filter(Boolean).join(' · ');
+}
+function ask(title, message, action, callback) {
+  $('confirm').querySelector('h2').textContent = title;
+  $('confirm').querySelector('p').textContent = message;
+  $('confirm-action').textContent = action;
+  $('confirm-action').onclick = async () => {
+    $('confirm').close();
+    try { await callback(); } catch { storageError(); }
+  };
+  $('confirm').showModal();
+}
+
+const listSounds = pronunciationList($('list'));
+function entryElement(item) {
+  const node = $('entry-template').content.firstElementChild.cloneNode(true);
+  node.querySelector('.reopen').textContent = item.word;
+  listSounds.attach(node, node.querySelector('.phonetics'), item);
+  node.querySelector('.meaning').textContent = item.definition;
+  node.querySelector('.example').textContent = item.sentence;
+  node.querySelector('.example').hidden = !item.sentence;
+  const source = node.querySelector('.origin');
+  const label = sourceLabel(item);
+  source.textContent = label;
+  source.hidden = !label;
+  source.disabled = !item.page || item.page > reader.current.total || item.filename !== reader.current.filename;
+  source.title = label + (source.disabled ? '' : '（点击跳转）');
+  source.onclick = () => { closeDrawer(); reader.goTo(item.page); };
+  node.querySelector('.reopen').onclick = node.querySelector('.modify').onclick = () => showCard('edit', item);
+  node.querySelector('.remove').onclick = () => {
+    ask('删除生词', '确定删除「' + item.word + '」及其释义和原句吗？', '确认删除', async () => {
+      try { await records.remove(item.id,item); }
+      catch (error) {
+        if (!(error instanceof RecordConflict)) throw error;
+        await refresh();
+        return toast(error.message + '请核对最新列表。',true);
+      }
+      await updated();
+      toast('已删除生词');
+    });
+  };
+  return node;
+}
+let filtered = [], shown = 0, filterItems = wordFilter(items), refreshId = 0;
+function appendBatch() {
+  const slice = filtered.slice(shown, shown + 80);
+  $('entries').append(...slice.map(entryElement));
+  shown += slice.length;
+}
+function updateList(search = false) {
+  const query = keyOf($('search').value);
+  const previous = filtered;
+  filtered = filterItems(query);
+  if (search) {
+    $('list').scrollTop = 0;
+    if (shown === Math.min(80,filtered.length) && shown &&
+        filtered.slice(0,shown).every((item,i) => item === previous[i])) return;
+  }
+  $('empty').hidden = items.length !== 0;
+  $('no-results').hidden = !items.length || !!filtered.length;
+  $('count').textContent = items.length;
+  $('export').disabled = !items.length;
+  $('export').title = items.length ? '导出全部 ' + items.length + ' 条记录' : '收藏生词后即可导出';
+  listSounds.reset();
+  $('entries').replaceChildren();
+  shown = 0;
+  appendBatch();
+}
+$('list').onscroll = () => {
+  const list = $('list');
+  if (shown < filtered.length && list.scrollHeight - list.scrollTop - list.clientHeight < 320) appendBatch();
+};
+async function refresh() {
+  const id = ++refreshId;
+  try {
+    const all = await records.all();
+    if (id !== refreshId) return;
+    items = all.reverse();
+    filterItems = wordFilter(items);
+    updateList();
+  } catch { storageError(); }
+}
+async function updated() {
+  changes?.postMessage('change');
+  await refresh();
+}
+$('search').oninput = () => updateList(true);
+$('reset-search').onclick = () => { $('search').value = ''; updateList(true); };
+new MutationObserver(() => updateList()).observe($('paper'), {childList: true});
+$('export').onclick = () => exportWords(items);
+$('manual').onclick = () => {
+  const {filename, page, isSample} = reader.current;
+  showCard('manual', {filename: isSample ? '' : filename, page: !isSample && filename ? page : ''});
+};
+
+// A floating form is shared by a selection, a manual entry and an edit.
+const card = $('card');
+let current, requestId = 0, lookupTimer;
+let onlineRequest, beforeAll, allText = '', missingGlosses = 0;
+const collectAll = $('collect-all');
+function showOnlineButton() {
+  $('online').hidden = !online || current?.kind !== 'selection' ||
+    current.record.word.trim() !== $('word').value.trim();
+  $('online').disabled = !!onlineRequest;
+  $('online').textContent = onlineRequest ? '翻译中…' : '用 DeepL 翻译选文';
+}
+function cancelTranslation() {
+  onlineRequest?.abort();
+  onlineRequest = null;
+  showOnlineButton();
+  $('dictionary-result').classList.remove('translating');
+}
+function detachSelection() {
+  if (!current?.range) return;
+  current.range = null;
+  window.CSS?.highlights?.delete('chosen-word');
+  placeCard();
+}
+function closeCard() {
+  if (card.hidden) return;
+  card.hidden = true;
+  cancelTranslation();
+  current = null;
+  ++requestId;
+  clearTimeout(lookupTimer);
+  window.CSS?.highlights?.delete('chosen-word');
+  if ($('paper').contains(getSelection().anchorNode)) getSelection().removeAllRanges();
+}
+function placeCard() {
+  if (!current) return;
+  const w = card.offsetWidth, h = card.offsetHeight;
+  let x = (innerWidth - w) / 2, y = (innerHeight - h) / 2;
+  if (current.range) {
+    const box = current.range.getBoundingClientRect();
+    const middle = (box.left + box.right) / 2;
+    x = middle - w / 2;
+    if (box.bottom + h + 17 < innerHeight) y = box.bottom + 10;
+    else if (box.top > h + 16) y = box.top - h - 10;
+    else {
+      x = box.right + w + 20 <= innerWidth || middle < innerWidth / 2
+        ? box.right + 11 : box.left - w - 11;
+      y = box.top - h * .38;
+    }
+  }
+  card.style.left = Math.max(12, Math.min(x, innerWidth - w - 12)) + 'px';
+  card.style.top = Math.max(12, Math.min(y, innerHeight - h - 12)) + 'px';
+}
+new ResizeObserver(placeCard).observe(card);
+window.addEventListener('resize', placeCard);
+function sizeWord() {
+  $('word').style.height = 'auto';
+  $('word').style.height = Math.max(30, $('word').scrollHeight) + 'px';
+}
+function setSaveWord(lemma) {
+  current.lemma = lemma;
+  const action = current.kind === 'edit' ? '保存修改' : '加入生词本';
+  $('save').querySelector('span').textContent = lemma ? action + '（' + lemma + '）' : action;
+}
+function resetResults() {
+  cancelTranslation();
+  allText = '';
+  beforeAll = null;
+  missingGlosses = 0;
+  collectAll.hidden = true;
+  collectAll.setAttribute('aria-pressed','false');
+  current.phonetics = undefined;
+  setSaveWord();
+  resetDetail();
+  clearOpen();
+  $('choices').replaceChildren();
+}
+function showCard(kind, record, range) {
+  closeCard();
+  if (!$('toast').style.background) $('toast').hidden = true;
+  const editing = kind === 'edit', selection = kind === 'selection';
+  current = {kind, record, range, dictionaryKey:record.dictionaryKey, definitionKind:editing ? 'saved' : 'auto'};
+  $('card-heading').textContent = editing ? '编辑生词' : selection ? '划词查询' : '手动添加';
+  $('save').querySelector('use').setAttribute('href', icon(editing ? 'check' : 'plus'));
+  $('save').disabled = $('save').hidden = $('form-body').inert = false;
+  $('edit-conflict').hidden = true;
+  $('form-error').textContent = '';
+  resetResults();
+  $('word').value = record.word || '';
+  $('definition').value = record.definition || '';
+  $('sentence').value = record.sentence || '';
+  $('source-fields').hidden = selection;
+  $('source-file').value = record.filename || '';
+  $('source-page').value = record.page || '';
+  $('source-page').disabled = selection;
+  $('source-note').hidden = !selection;
+  $('source-note').textContent = sourceLabel(record);
+  showOnlineButton();
+  card.hidden = false;
+  $('form-body').scrollTop = 0;
+  sizeWord();
+  placeCard();
+  if (selection && window.Highlight && CSS.highlights) {
+    // Retain native selection for Ctrl+C and keep a highlight when the form receives focus.
+    CSS.highlights.set('chosen-word', new Highlight(range));
+  }
+  if (!selection) $('word').focus();
+  query();
+}
+function markChoices(value, selected) {
+  const selectedAll = !!allText && value === allText;
+  collectAll.setAttribute('aria-pressed',String(selectedAll));
+  $('choice-hint').textContent = selectedAll
+    ? (missingGlosses ? missingGlosses + ' 项仅有解释，已略过' : '已全选，可点选单条')
+    : '选好后可继续修改';
+  collectAll.title = selectedAll ? '恢复之前的释义' : '按词性合并短译，包括生僻义，省略详细解释';
+  // Different senses can share a short gloss. Only mark a unique match
+  // when there was no explicit button selection (e.g. reopening a record).
+  const buttons = [...$('lookup-body').querySelectorAll('button.choice')];
+  if (!selected && !selectedAll) {
+    const matches = buttons.filter(btn => btn.definition === value);
+    if (matches.length === 1) selected = matches[0];
+  }
+  for (const btn of buttons) btn.setAttribute('aria-pressed', String(btn === selected));
+}
+function selectDefinition(value, selected, kind = 'auto') {
+  current.definitionKind = kind;
+  $('definition').value = value;
+  $('definition').scrollTop = 0;
+  markChoices(value,selected);
+  $('form-error').textContent = '';
+}
+collectAll.onclick = () => {
+  if (!allText) return;
+  const value = $('definition').value;
+  if (value === allText) selectDefinition(beforeAll.value,beforeAll.choice,beforeAll.kind);
+  else {
+    beforeAll = {value, kind:current.definitionKind, choice:$('lookup-body').querySelector('button.choice[aria-pressed="true"]')};
+    selectDefinition(allText, null, 'choice');
+  }
+};
+function makeChoice(definition, source, label = definition) {
+  const btn = document.createElement('button');
+  btn.className = 'choice';
+  btn.type = 'button';
+  btn.definition = definition;
+  btn.textContent = label;
+  if (source) {
+    const badge = document.createElement('span');
+    badge.textContent = source;
+    btn.prepend(badge);
+  }
+  btn.setAttribute('aria-pressed', String($('definition').value === definition));
+  btn.onclick = () => selectDefinition(definition,btn,'choice');
+  return btn;
+}
+function addChoice(definition, source, first = false) {
+  const btn = makeChoice(definition, source);
+  if (first) $('choices').prepend(btn);
+  else $('choices').append(btn);
+}
+
+// Saved and handwritten text belongs to the user. Suggested and explicitly
+// picked dictionary text belongs to one query, including its chosen lemma.
+function resetSuggestion() {
+  if (['saved','manual'].includes(current.definitionKind)) return;
+  current.definitionKind = 'auto';
+  $('definition').value = '';
+}
+async function query() {
+  clearTimeout(lookupTimer);
+  const id = ++requestId;
+  const term = $('word').value.trim();
+  resetResults();
+  $('save').disabled = !!term;
+  $('dictionary-result').textContent = term ? '正在查询本地词典…' : '输入后自动查询本地词典';
+  if (!term) return;
+  try {
+    const newWord = current.kind !== 'edit' || term !== current.record.word || current.pickedHeadword;
+    const result = await lookup(term, current.dictionaryKey, {preferLemma:newWord});
+    if (id !== requestId) return;
+    const {choices, entries, warning, detail} = result;
+    if (newWord && result.lemma) setSaveWord(result.lemma);
+    // Never attach a surface form's pronunciation to the saved lemma.
+    if (!warning) current.phonetics = current.lemma
+      ? phonetics({entries},current.lemma) : phonetics(result,term);
+    renderLemma($('od-matches'), result, term, key => {
+      current.dictionaryKey = key;
+      current.pickedHeadword = true;
+      resetSuggestion();
+      query();
+    });
+    renderDetail(detail, !entries && !choices.length ? '未收录，可手动填写释义' : '');
+    const senses = dictionarySenses(result);
+    let suggestion;
+    // The initial choices are the custom and ECDICT lines, ahead of the rich entries.
+    for (const sense of senses.slice(0, choices.length)) {
+      const translation = formatSense(sense);
+      if (!translation) continue;
+      const label = sense.source.startsWith('自定义') && sense.part ? translation : sense.definition;
+      const button = makeChoice(translation,sense.source,label);
+      $('choices').append(button);
+      suggestion ||= button;
+    }
+    $('choices').scrollTop = 0;
+    if (entries) {
+      current.dictionaryKey = result.match.headword;
+      const local = renderOpen(result, term, makeChoice);
+      suggestion ||= local;
+    } else if (choices.length) {
+      const sources = [...new Set(choices.map(c => c.source.split(' · ')[0]))];
+      const result = $('dictionary-result');
+      if (result.textContent !== '本地词典') sources.push(result.textContent);
+      result.textContent = sources.join(' · ');
+    }
+    if (senses.length > 1) {
+      const combined = formatSenses(senses);
+      allText = senses.some(s => formatSense(s) === combined) ? '' : combined;
+      missingGlosses = senses.filter(s => !s.gloss).length;
+      beforeAll = {value:suggestion?.definition || '', choice:suggestion, kind:'choice'};
+      collectAll.hidden = $('choice-hint').hidden = !allText;
+      markChoices($('definition').value);
+    }
+    if (warning) $('dictionary-result').append('　' + warning);
+    $('save').disabled = false;
+    if (current.definitionKind === 'auto') {
+      if (current.kind === 'selection' && allText) selectDefinition(allText);
+      else if (suggestion) selectDefinition(suggestion.definition,suggestion);
+    }
+    // A cached lookup can reopen the same size card within one frame.
+    // ResizeObserver then sees no change from the previous editor.
+    placeCard();
+  } catch {
+    if (id === requestId) {
+      $('save').disabled = false;
+      $('dictionary-result').textContent = '暂时无法查词，可手动填写释义';
+    }
+  }
+}
+$('word').oninput = () => {
+  sizeWord();
+  current.dictionaryKey = undefined;
+  current.pickedHeadword = false;
+  resetResults();
+  $('save').disabled = !!$('word').value.trim();
+  $('dictionary-result').textContent = '';
+  ++requestId;
+  resetSuggestion();
+  $('form-error').textContent = '';
+  clearTimeout(lookupTimer);
+  lookupTimer = setTimeout(query, 260);
+};
+$('word').onkeydown = event => {
+  if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); query(); }
+};
+$('lookup').onclick = query;
+$('definition').oninput = () => {
+  current.definitionKind = 'manual';
+  markChoices($('definition').value);
+};
+$('online').onclick = async () => {
+  const session = current, id = requestId;
+  if (!online || session?.kind !== 'selection' || onlineRequest ||
+      session.record.word.trim() !== $('word').value.trim()) return;
+  const request = onlineRequest = new AbortController();
+  const active = () => session === current && id === requestId && onlineRequest === request;
+  showOnlineButton();
+  $('form-error').textContent = '';
+  try {
+    const response = await fetch('./api/translate', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({text: session.record.word}), signal:request.signal
+    });
+    const data = await response.json();
+    if (!active()) return;
+    if (!response.ok) { $('form-error').textContent = data.error; return; }
+    addChoice(data.translation, 'DeepL', true);
+    $('choices').scrollTop = $('lookup-body').scrollTop = 0;
+    if (current.definitionKind === 'auto') selectDefinition(data.translation,null,'choice');
+  } catch {
+    if (active()) $('form-error').textContent = '无法连接翻译服务，可手动填写。';
+  } finally {
+    if (onlineRequest === request) {
+      onlineRequest = null;
+      showOnlineButton();
+    }
+  }
+};
+$('word-form').onsubmit = async event => {
+  event.preventDefault();
+  if (!current || $('save').disabled || $('save').hidden) return;
+  const session = current;
+  const {kind, record} = session;
+  const editing = kind === 'edit';
+  const word = current.lemma || $('word').value.trim(), definition = $('definition').value.trim();
+  if (!word || !definition) { $('form-error').textContent = '请填写单词和释义。'; return; }
+  const filename = kind === 'selection' ? record.filename : $('source-file').value.trim();
+  const page = kind === 'selection' ? record.page : Number($('source-page').value) || '';
+  const entry = {word, definition, sentence: $('sentence').value.trim(), filename, page};
+  if (current.dictionaryKey) entry.dictionaryKey = current.dictionaryKey;
+  if (current.phonetics) entry.phonetics = current.phonetics;
+  else if (editing && word === record.word && record.phonetics) entry.phonetics = record.phonetics;
+  if (editing) entry.id = record.id;
+  $('save').disabled = $('form-body').inert = true;
+  cancelTranslation();
+  try {
+    await records.save(entry,editing ? record : undefined);
+    const active = current === session;
+    if (active) {
+      closeCard();
+      $('search').value = '';
+      if (!editing) $('list').scrollTop = 0;
+    }
+    await updated();
+    if (!current) toast(editing ? '已保存修改' : '已加入生词本');
+  } catch (error) {
+    const conflict = error instanceof RecordConflict;
+    const message = conflict ? error.message : '保存失败，请检查浏览器的存储权限和可用空间。';
+    if (current !== session) return toast(message,true);
+    $('save').disabled = $('form-body').inert = false;
+    if (!conflict) { $('form-error').textContent = message; return; }
+    $('toast').hidden = true;
+    const notice = $('edit-conflict');
+    notice.querySelector('p').textContent = message + '本次未保存，草稿仍在。';
+    notice.hidden = false;
+    $('save').hidden = true;
+    $('reload-record').hidden = !error.latest;
+    $('reload-record').onclick = async () => {
+      try {
+        const latest = await records.get(record.id);
+        if (current !== session || session.kind !== 'edit') return;
+        if (latest) return showCard('edit',latest);
+        notice.querySelector('p').textContent = '这条生词已在其他页面删除。草稿仍在。';
+        $('reload-record').hidden = true;
+      } catch { storageError(); }
+    };
+    $('keep-draft').onclick = () => {
+      session.kind = 'manual';
+      $('card-heading').textContent = '手动添加';
+      $('save').querySelector('use').setAttribute('href',icon('plus'));
+      setSaveWord(session.lemma);
+      notice.hidden = true;
+      $('save').hidden = false;
+    };
+    await refresh();
+  }
+};
+$('dismiss').onclick = closeCard;
+document.addEventListener('pointerdown', event => {
+  if (!card.hidden && !card.contains(event.target)) closeCard();
+});
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || document.querySelector('dialog[open]')) return;
+  if (!card.hidden) closeCard();
+  else closeDrawer();
+});
+
+// Dictionary management. Imported rows stay in IndexedDB and are never uploaded.
+document.querySelectorAll('[data-close]').forEach(btn => {
+  btn.onclick = () => btn.closest('dialog').close();
+});
+$('help').onclick = () => $('guide').showModal();
+async function showCount() {
+  try {
+    const count = await custom.count();
+    $('custom-total').textContent = count.toLocaleString('zh-CN') + ' 词条';
+    $('clear-custom').disabled = !count;
+  } catch { storageError(); }
+}
+$('manage').onclick = () => {
+  $('import-status').textContent = '';
+  $('settings').showModal();
+  showCount();
+};
+$('template').onclick = () => download('自定义词库模板.csv',
+  '\ufeffword,definition,uk,us,pos,example,translation,forms,synonyms,antonyms\r\n' +
+  'canopy,林冠层,ˈkænəpi,ˈkænəpi,n,Light came through the canopy.,阳光穿过林冠层。,复数 canopies,,\r\n' +
+  'at first glance,乍一看,,,phrase,,,,,\r\n');
+$('import').onclick = () => $('csv-input').click();
+$('csv-input').onchange = async event => {
+  const file = event.target.files[0];
+  event.target.value = '';
+  if (!file) return;
+  const feedback = $('import-status');
+  $('import').disabled = true;
+  feedback.classList.remove('error');
+  feedback.textContent = '正在校验 CSV…';
+  try {
+    let text;
+    try { text = new TextDecoder('utf-8', {fatal: true}).decode(await file.arrayBuffer()); }
+    catch { throw Error('请将文件保存为 UTF-8 编码的 CSV 后重试。'); }
+    const entries = dictionaryRows(text);
+    feedback.textContent = '正在保存词条…';
+    try { await custom.add(entries); }
+    catch { throw Error('导入失败，未写入词条。请检查本地存储空间。'); }
+    await showCount();
+    feedback.textContent = '已导入 ' + entries.length.toLocaleString('zh-CN') + ' 个词条。';
+  } catch (err) {
+    feedback.textContent = err.message;
+    feedback.classList.add('error');
+  } finally { $('import').disabled = false; }
+};
+$('clear-custom').onclick = () => ask('清空自定义词库', '确定删除所有导入的词条吗？已收藏的生词和内置词典会保留。', '确认清空', async () => {
+  await custom.clear();
+  await showCount();
+  $('import-status').textContent = '自定义词库已清空。';
+  $('import-status').classList.remove('error');
+});
+async function status() {
+  try {
+    const data = await fetch('./api/status').then(r => r.json());
+    online = data.online;
+    showOnlineButton();
+    if (online) {
+      $('online-status').textContent = '已配置';
+      $('online-info').textContent = '点击查词卡片中的「用 DeepL 翻译选文」后，才会将最初选中的文本发给 DeepL。不会发送文件、原句栏或生词记录。';
+    }
+  } catch {}
+}
+let dictionarySummary, failedShards = false;
+function updateDictionaryStatus() {
+  if (!dictionarySummary) return;
+  const {ready,label} = dictionarySummary;
+  $('status-text').textContent = ready && failedShards ? '部分词典可用' : label;
+  $('offline').classList.toggle('error',!ready || failedShards);
+  $('offline').title = failedShards ? '部分词库分片读取失败，请检查本地词库后重新查词。' : '';
+}
+dictionaryHealth.addEventListener('change',event => {
+  failedShards = event.detail;
+  updateDictionaryStatus();
+});
+async function dictionaryStatus() {
+  const load = async path => {
+    const r = await fetch('./dictionary/' + path + 'meta.json');
+    if (!r.ok) throw Error();
+    return r.json();
+  };
+  const [open, ec] = await Promise.all(['open/',''].map(path=>load(path).catch(()=>null)));
+  const fmt = n => n.toLocaleString('zh-CN');
+  const first = open ? 'Open Dictionary v2.0 收录 ' + fmt(open.count) + ' 个词条，含 ' +
+    fmt(open.senses) + ' 个义项和 ' + fmt(open.pairs) + ' 组双语例句。' : 'Open Dictionary 暂不可用。';
+  const second = ec ? '原词和原形均未命中时使用 ECDICT 释义（' + fmt(ec.count) + ' 个词条）。' : 'ECDICT 暂不可用。';
+  $('dict-info').textContent = '优先使用自定义释义。' + first + second;
+  dictionarySummary = {ready:!!(open && ec),
+    label:open && ec ? '离线词典已就绪' : open || ec ? '部分词典可用' : '离线词典不可用'};
+  updateDictionaryStatus();
+}
+Promise.all([refresh(), status(), dictionaryStatus(), books.start()]);

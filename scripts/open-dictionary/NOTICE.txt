@@ -1,0 +1,18 @@
+Open Dictionary v2.0 ｜ 英语 → 简体中文
+
+词典作者为 ahpxex（Open Dictionary 项目）。
+发布页 https://github.com/ahpxex/open-dictionary/releases/tag/v2.0
+分发文件 distribution.jsonl.gz，格式 distribution_entry_v5
+格式约定 https://github.com/ahpxex/open-dictionary/blob/v2.0/docs/export_contracts.md
+
+原始内容来自 English Wiktionary 贡献者（CC BY-SA 4.0 / GFDL）
+https://en.wiktionary.org/
+由 Wiktextract 提取 https://github.com/tatuylonen/wiktextract
+Open Dictionary 对数据做了词频筛选、结构重组，并根据源释义以机器生成方式扩写了学习内容。
+
+「PDF 生词本」的改动包括按词头规范化并分片压缩，按词头和词形建立反查索引，选取查词所用字段，
+保留词性分组、义项顺序、常用程度、双语例句及其归属，仅选取明确标注的近义和反义关系。
+精简后的分片与原数据同样使用知识共享署名–相同方式共享 4.0 国际许可协议（CC BY-SA 4.0）。
+再分发时请标明来源和修改情况，并以相同许可共享改编数据。
+许可 https://creativecommons.org/licenses/by-sa/4.0/
+许可全文见同目录 CC-BY-SA-4.0.txt。其他词库及应用代码的授权分别见项目说明。

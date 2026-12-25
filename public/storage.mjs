@@ -1,0 +1,366 @@
+import {keyOf, lookupKey, shardOf} from './core.mjs';
+import {inflectionRoot, listsForm, ordinaryGroup, properGroup, wordKeys} from './dictionary-matching.mjs';
+
+let database;
+function openDatabase() {
+  if (database) return database;
+  database = new Promise((resolve, reject) => {
+    const request = indexedDB.open('pdf-vocab', 1);
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      db.createObjectStore('words', {keyPath: 'id', autoIncrement: true});
+      db.createObjectStore('entries', {keyPath: 'word'});
+    };
+    request.onsuccess = () => {
+      const db = request.result;
+      db.onversionchange = () => { db.close(); database = null; };
+      resolve(db);
+    };
+    request.onerror = () => reject(request.error);
+  });
+  database.catch(() => { database = null; });
+  return database;
+}
+
+// Resolve on transaction completion, including all rows of a dictionary import.
+async function run(storeName, mode, work) {
+  const db = await openDatabase();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(storeName, mode);
+    tx.onabort = () => reject(tx.error || Error('事务已取消'));
+    try {
+      const request = work(tx.objectStore(storeName));
+      tx.oncomplete = () => resolve(request?.result);
+    } catch (error) {
+      tx.abort();
+      reject(error);
+    }
+  });
+}
+export class RecordConflict extends Error {
+  constructor(latest) {
+    super(latest ? '这条生词已在其他页面修改。' : '这条生词已在其他页面删除。');
+    this.latest = latest;
+  }
+}
+
+// Read and compare inside the same write transaction. A record is a plain
+// snapshot of strings/numbers and IPA fields, including for legacy entries.
+async function changeRecord(id, expected, write) {
+  const conflict = await run('words','readwrite',store => {
+    const outcome = {};
+    const request = store.get(id);
+    request.onsuccess = () => {
+      const latest = request.result;
+      if (!latest || JSON.stringify(latest) !== JSON.stringify(expected)) {
+        outcome.result = new RecordConflict(latest);
+      } else write(store);
+    };
+    return outcome;
+  });
+  if (conflict) throw conflict;
+  return id;
+}
+export const records = {
+  all: () => run('words', 'readonly', s => s.getAll()),
+  get: id => run('words', 'readonly', s => s.get(id)),
+  save: (r, original) => r.id == null
+    ? run('words', 'readwrite', s => s.add(r))
+    : changeRecord(r.id,original,s => s.put(r)),
+  remove: (id, original) => original
+    ? changeRecord(id,original,s => s.delete(id))
+    : run('words', 'readwrite', s => s.delete(id))
+};
+export const custom = {
+  get: key => run('entries', 'readonly', s => s.get(key)),
+  count: () => run('entries', 'readonly', s => s.count()),
+  add: entries => run('entries', 'readwrite', s => { for (const e of entries) s.put(e); }),
+  clear: () => run('entries', 'readwrite', s => s.clear())
+};
+
+// The Open Dictionary shards carry the full bilingual examples. Bound their
+// cache separately so a long reading session doesn't retain the whole dictionary.
+const cache = new Map(), openCache = new Map();
+// Metadata can be intact even when an individual shard is missing. Report
+// failures as they are encountered, and clear each one on a successful retry.
+const failedShards = new Set();
+export const dictionaryHealth = new EventTarget();
+function shardRead(id,ok) {
+  const previous = failedShards.size;
+  if (ok) failedShards.delete(id);
+  else failedShards.add(id);
+  if (!!previous !== !!failedShards.size) {
+    dictionaryHealth.dispatchEvent(new CustomEvent('change',{detail:failedShards.size > 0}));
+  }
+}
+let extensionAvailability;
+function hasExtensions() {
+  extensionAvailability ||= fetch('./dictionary/meta.json').then(async r => {
+    if (!r.ok) return false;
+    const meta = await r.json();
+    return Object.hasOwn(meta,'both') && Object.hasOwn(meta,'uk') && Object.hasOwn(meta,'us');
+  }).catch(() => false);
+  return extensionAvailability;
+}
+async function builtIn(word, folder = '') {
+  if (['detail/','ipa/'].includes(folder) && !await hasExtensions()) return undefined;
+  const rich = folder === 'open/' || folder.endsWith('/original/');
+  const store = rich ? openCache : cache;
+  if (!word || word.length > 300) return;
+  const id = folder + shardOf(word);
+  if (!store.has(id)) {
+    const pending = fetch('./dictionary/' + id + '.json.gz').then(r => {
+      if (!r.ok) throw Error('词库文件读取失败');
+      return r.json();
+    });
+    store.set(id, pending);
+    pending.then(() => shardRead(id,true), () => {
+      if (store.get(id) === pending) store.delete(id);
+      shardRead(id,false);
+    });
+    if (store.size > (rich ? 6 : 30)) store.delete(store.keys().next().value);
+  }
+  const shard = await store.get(id);
+  if (Object.hasOwn(shard, word)) return shard[word];
+}
+
+let supplementFolder;
+function currentSupplement() {
+  supplementFolder ||= fetch('./dictionary/supplement/meta.json').then(async response => {
+    if (response.status === 404) return '';
+    if (!response.ok) throw Error('无法读取 ECDICT 补充词库。');
+    const {version,generation,credits} = await response.json();
+    if (!credits || credits.hy !== 0 || !Number.isSafeInteger(credits.assistant) || credits.assistant < 1 || !Number.isSafeInteger(credits.approved) || credits.approved < 0) throw Error('补译来源不符合公开版，请重新安装同版本增量。');
+    if (version !== 1 || !/^v[a-f0-9]{24}$/u.test(generation)) throw Error('ECDICT 补充词库版本有误。');
+    return 'supplement/' + generation + '/';
+  });
+  supplementFolder.catch(() => { supplementFolder = null; });
+  return supplementFolder;
+}
+
+// Supplement a saved word with IPA only. A spelling-based pronunciation
+// from Open Dictionary is not necessarily an IPA transcription.
+export async function supplementalIPA(text) {
+  const key = lookupKey(text);
+  const [info, ipa] = await Promise.all([builtIn(key, 'detail/'), builtIn(key, 'ipa/')]);
+  const uk = info?.ipa?.[0] || ipa?.[0], us = info?.ipa?.[1] || ipa?.[1];
+  if (uk || us) return {uk, us};
+  const generic = (await builtIn(key))?.[1];
+  if (generic) return {generic};
+}
+
+// When a spelling is also a headword, use the frequency of the specific
+// group listing it. Don't turn "book" into a dialectal past of "bake".
+function formPriority(entries, headword, word) {
+  if (headword.length < 2 || (headword.includes(' ') && !word.includes(' '))) return 0;
+  let priority = 0;
+  for (const {pos_groups} of entries) for (const group of pos_groups) {
+    if (!ordinaryGroup(group) || !listsForm(group,word,true)) continue;
+    if (group.meanings.some(m => m.priority === 'core')) return 2;
+    if (group.meanings.some(m => m.priority === 'common')) priority = 1;
+  }
+  return priority;
+}
+
+export async function lookup(text, preferredKey, {preferLemma = false} = {}) {
+  const exact = keyOf(text);
+  const plain = lookupKey(text);
+  const choices = [], seen = new Set();
+  let warning = '', exactInfo, rootInfo;
+  function add(definition, source, parts, compact) {
+    definition = definition.trim();
+    const identity = JSON.stringify([definition,parts || []]);
+    if (!definition || seen.has(identity)) return;
+    seen.add(identity);
+    choices.push({definition, source, parts, ...compact});
+  }
+  const keys = wordKeys(text);
+  const readCustom = key => custom.get(key).catch(() => { warning = '无法读取自定义词库，请检查浏览器存储权限。'; });
+  const user = (await Promise.all(keys.map(readCustom))).find(Boolean);
+  function addCustom(entry, source) {
+    entry?.definitions.forEach((v,i) =>
+      add(v,source,entry.definitionParts ? entry.definitionParts[i] : entry.detail?.pos));
+  }
+  addCustom(user,'自定义');
+
+  // The index includes direct entries and every headword listing this form.
+  // Keep competing matches separate so that saving
+  // all senses of e.g. "leaf" cannot silently include those of "leave".
+  const openIndex = key => builtIn(key, 'open/index/').catch(() => {
+    warning = '无法读取词形索引，已按词头查询。';
+    return [key]; // The original rich shards also work without the index.
+  });
+  async function fromOpen(key, matches) {
+    if (!matches?.length) return;
+    const readOpen = k => builtIn(k, 'open/').catch(() => { warning = '无法读取 Open Dictionary 分片。'; });
+    let first = preferredKey;
+    if ((preferLemma || preferredKey) && matches.length > 1 && matches.includes(key)) {
+      const roots = [];
+      for (const k of matches) {
+        if (k === key) continue;
+        const priority = formPriority(await readOpen(k) || [],k,key);
+        if (priority || k === preferredKey) {
+          // Standard auxiliary verbs take precedence over variants like "hav".
+          roots.push({key:k, priority:priority && ['be','do','have'].includes(k) ? 3 : priority});
+        }
+      }
+      roots.sort((a,b) => b.priority - a.priority);
+      matches = [key,...roots.map(r => r.key)];
+      if (preferLemma && !matches.includes(first) && roots.length) {
+        first = roots[0].key;
+        // Protect independent nouns such as "news" and "evening".
+        if (roots[0].priority < 2 || key.endsWith('ing')) {
+          const groups = (await readOpen(key) || []).flatMap(e => e.pos_groups);
+          if (groups.some(g => g.pos === 'noun' && g.meanings.some(m => m.priority === 'core')) &&
+              !groups.some(g => g.pos === 'verb' && g.meanings.some(m => m.priority !== 'rare'))) first = key;
+        }
+      }
+    }
+    const candidates = matches.includes(first) ? [first, ...matches.filter(k => k !== first)] : matches;
+    let found;
+    for (const headword of candidates) {
+      const entries = await readOpen(headword);
+      if (!entries?.length) continue;
+      // "children" has a direct surname entry. Prefer "child" for lowercase
+      // text while still offering the exact name, and respect an explicit pick.
+      const match = {word:key, headword, matches};
+      if (headword !== preferredKey && text === text.toLowerCase() &&
+          entries.every(e => e.pos_groups.every(properGroup))) {
+        found ||= {entries, match};
+        continue;
+      }
+      found = {entries, match};
+      break;
+    }
+    return found;
+  }
+  async function openResult(found) {
+    const {headword,word} = found.match;
+    const lemma = headword !== word ? headword : undefined;
+    if (lemma) addCustom(await readCustom(lemma), '自定义 · 原形 ' + lemma);
+    return {choices, ...found, lemma, warning, detail:user?.detail || {}};
+  }
+  function onlyNames(found) {
+    return found.entries.every(e => e.pos_groups.every(properGroup));
+  }
+  let nameResult;
+  for (const key of keys) {
+    const result = await fromOpen(key, await openIndex(key));
+    if (!result) continue;
+    if (!onlyNames(result) || result.match.headword === preferredKey) return openResult(result);
+    nameResult ||= result;
+  }
+
+  const readLocal = key => builtIn(key).catch(() => { warning = '无法读取 ECDICT，请检查本地服务。'; });
+  const folder = await currentSupplement().catch(error => { warning = error.message; });
+  const readExtra = (key,subfolder = '') => folder ? builtIn(key,folder+subfolder).catch(() => {
+    warning = '无法读取 ECDICT 补充词库分片。';
+  }) : undefined;
+  const known = new Map();
+  function dataFor(key) {
+    if (!known.has(key)) known.set(key,Promise.all([
+      readLocal(key), readExtra(key), readExtra(key,'original/')
+    ]).then(([local,supplement,original])=>({local,supplement,original})));
+    return known.get(key);
+  }
+  const available = data => !!(data.local || data.original || data.supplement?.add?.length);
+  let localKey = exact;
+  let data = await dataFor(localKey);
+  if (!available(data) && !data.supplement?.lemma && plain !== exact) {
+    localKey = plain;
+    data = await dataFor(localKey);
+  }
+  const {local,supplement} = data;
+  const base = supplement?.lemma || (!supplement?.add?.length && inflectionRoot(local));
+  if (nameResult && !supplement?.common && !(base && !supplement?.spelling)) return openResult(nameResult);
+  if (base && (await openIndex(base))?.includes(base)) {
+    const result = await fromOpen(localKey, [base]);
+    if (result && !onlyNames(result)) return openResult(result);
+  }
+  // Exact words and contractions such as "she's" take precedence.
+  if (!available(data) && /^[a-z][a-z-]+'s$/.test(plain)) {
+    const result = await fromOpen(plain, await openIndex(plain.slice(0,-2)));
+    if (result) return openResult(result);
+  }
+
+  function addPacked(senses, source, allowUncredited = false) {
+    for (const [part,domain,translation,credit] of senses || []) {
+      const gloss = (domain ? '【'+domain+'】' : '') + translation;
+      const label = (part ? part+'. ' : '') + gloss;
+      const credits = {approved:'原义核对',assistant:'ChatGPT'};
+      if (!Object.hasOwn(credits,credit) && !(allowUncredited && credit === undefined)) continue;
+      const tag = credits[credit] ? ' · ' + credits[credit] : '';
+      add(label,source+tag,undefined,{part,gloss});
+    }
+  }
+  async function read(key, lemma = false) {
+    const {local:entry,supplement,original} = await dataFor(key);
+    const personal = lemma ? await readCustom(key) : user;
+    if (lemma) addCustom(personal,'自定义 · 原形 ' + key);
+    if (!entry && !original && !supplement?.add?.length && !personal) return;
+    const [info, ipa] = entry ? await Promise.all([
+      builtIn(key, 'detail/').catch(() => { warning = '词典详情暂时不可用。'; }),
+      builtIn(key, 'ipa/').catch(() => { warning = '扩展音标暂时不可用。'; })
+    ]) : [];
+    const [zh, generic, root] = entry || [];
+    const extra = personal?.detail;
+    const value = {
+      ...info, ...extra, key,
+      uk: extra?.uk || info?.ipa?.[0] || ipa?.[0],
+      us: extra?.us || info?.ipa?.[1] || ipa?.[1], generic
+    };
+    if (lemma) rootInfo = value;
+    else exactInfo = value;
+    const source = lemma ? 'ECDICT · 原形 ' + key : 'ECDICT';
+    if (supplement?.base) addPacked(supplement.base,source,true);
+    else if (zh) for (const line of zh.split('\n')) {
+      add(line,source,info?.pos?.length === 1 ? info.pos : undefined);
+    }
+    if (!supplement?.base && original) {
+      for (const line of original[0].split('\n')) add(line,'ECDICT 完整版');
+    }
+    addPacked(supplement?.add,'ECDICT 补译');
+    return root;
+  }
+  let confirmed;
+  if (base && keys.length) {
+    const seen = new Set(keys);
+    let key = base;
+    while (key && seen.size < 9 && !seen.has(key)) {
+      seen.add(key);
+      const candidate = await dataFor(key);
+      const next = candidate.supplement?.lemma;
+      if (!next && available(candidate)) { confirmed = key; break; }
+      if (next) {
+        const result = await fromOpen(localKey,[next]);
+        if (result && !onlyNames(result)) return openResult(result);
+      }
+      key = next;
+    }
+  }
+  if (exact) {
+    if (confirmed) {
+      await read(confirmed,true);
+      if (!choices.length) await read(localKey);
+    } else {
+      const root = await read(localKey);
+      if (root && root !== base && !supplement?.add?.length) await read(root,true);
+    }
+    if (!choices.length && /^[a-z]+(?:'s|s|ed|ing)$/.test(plain)) {
+      const stem = plain.replace(/('s|s|ed|ing)$/, '');
+      for (const candidate of new Set([stem, stem + 'e', stem.replace(/i$/, 'y'), stem.replace(/(.)\1$/, '$1')])) {
+        if (candidate.length > 1) await read(candidate, true);
+        if (choices.length) break;
+      }
+    }
+  }
+  if (nameResult && !choices.length) return openResult(nameResult);
+  const shown = exactInfo || {};
+  const useRootExample = !shown.examples?.length && !!rootInfo?.examples?.length;
+  return {choices, warning, lemma:confirmed || (!available(data) && !user ? rootInfo?.key : undefined), detail: {
+    ...shown, root: rootInfo?.key, pos: shown.pos || rootInfo?.pos,
+    examples: useRootExample ? rootInfo.examples : shown.examples,
+    exampleRoot: useRootExample ? rootInfo.key : '',
+    forms: shown.forms || rootInfo?.forms
+  }};
+}

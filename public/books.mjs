@@ -1,0 +1,268 @@
+import {shelf, prefs, getPosition, lifetime, onPositionRemoved} from './reading-store.mjs';
+import {createBookmarks} from './bookmarks.mjs';
+
+const $ = id => document.getElementById(id);
+const kinds = {copy:'浏览器副本', link:'关联原文件', manual:'仅记位置'};
+const supported = typeof window.showOpenFilePicker === 'function';
+const modeInfo = {
+  copy:'自动续读时打开本机浏览器保存的 PDF 副本。文件不上传。取消勾选不会移除已有副本。',
+  link:'优先记住原文件的只读访问权限，不保存 PDF 副本。若授权到期，点击「允许读取并继续」即可重新授权。',
+  manual:'当前浏览器无法关联原文件。关闭副本后只记住阅读位置和书签，下次需要重新选择文件。'
+};
+
+function element(tag, cls, value) {
+  const node = document.createElement(tag);
+  node.className = cls;
+  if (value != null) node.textContent = value;
+  return node;
+}
+function formatSize(size) {
+  return size >= 1048576 ? (size / 1048576).toFixed(1) + ' MB' : Math.max(1,Math.round(size/1024)) + ' KB';
+}
+
+export function createBooks({reader, ask, toast}) {
+  const marks = createBookmarks({reader, ask, toast});
+  const recent = $('history'), reconnect = $('reconnect');
+  let serial = 0, pendingSave = Promise.resolve();
+  const changes = typeof BroadcastChannel === 'function' ? new BroadcastChannel('pdf-vocab-reading') : null;
+  function removedElsewhere(id, version) {
+    const active = reader.current;
+    if (id === active.id && (!version || version === active.lifetime)) {
+      marks.close();
+      reader.forgetPosition();
+      badge('已移除');
+      toast('其他页面已移除此阅读记录。仍可阅读，重新打开文件后可保存进度和书签。',true);
+    }
+    if (recent.open) list();
+  }
+  changes?.addEventListener('message', e => removedElsewhere(e.data.id,e.data.lifetime));
+  onPositionRemoved(removedElsewhere);
+  let copies = prefs.get('copy') !== false;
+  function syncMode(value) {
+    copies = $('keep-copy').checked = $('save-copy').checked = value;
+    $('save-info').textContent = modeInfo[value ? 'copy' : supported ? 'link' : 'manual'];
+    $('open').title = '点击选择或拖入 PDF。' + $('save-info').textContent;
+  }
+  syncMode(copies);
+  for (const key of ['keep-copy','save-copy']) {
+    $(key).onchange = e => {
+      syncMode(e.target.checked);
+      if (!prefs.set('copy',copies)) toast('无法保存偏好，只在本次有效。',true);
+      else if (!recent.open) toast(copies ? '新打开的 PDF 将在当前浏览器保存副本' :
+        supported ? '新打开的 PDF 将直接关联原文件' : '新打开的 PDF 将只记住位置和书签');
+    };
+  }
+  function badge(text) {
+    $('file-kind').hidden = !text;
+    $('file-kind').textContent = text || '';
+  }
+  async function sample(remember = true) {
+    const ticket = ++serial;
+    marks.close();
+    const result = await reader.open();
+    if (!result || ticket !== serial) return;
+    badge('');
+    if (remember) prefs.set('last',null);
+  }
+  async function display(ticket, file, {handle, existing, copy=false} = {}) {
+    if (ticket !== serial) return;
+    marks.close();
+    const fromCache = existing?.kind === 'copy';
+    const result = await reader.open(file,{copy, cachedId:fromCache ? existing.id : ''});
+    if (ticket !== serial || !result) return;
+    const {id, blob, filename, total} = result;
+    const kind = fromCache || blob ? 'copy' : handle ? 'link' : 'manual';
+    const info = {id, filename, total, kind, size:file.size, opened:Date.now()};
+    badge('保存中…');
+    // Never replace a good entry if decoding or a write fails. A handle
+    // pointing at changed content represents a new document.
+    pendingSave = (async () => {
+      try {
+        const version = existing?.id === id ? await shelf.touch(existing,info.opened)
+          : await shelf.put(info,blob || handle);
+        if (ticket !== serial) return;
+        if (!version) return removedElsewhere(id);
+        if (reader.current.id !== id) return;
+        reader.trackPosition(id,version);
+        marks.syncAvailability();
+        badge(kinds[kind]);
+        if (!prefs.set('last',id)) throw Error('无法保存索引');
+        if (kind === 'manual') toast('已记住进度。浏览器未提供文件关联，下次需重新选择 PDF。',true);
+        else if (existing && existing.id !== id) toast('原文件内容已改变。已作为新文档打开，旧书签和进度仍保留。');
+      } catch {
+        if (ticket !== serial) return;
+        badge('未保存');
+        toast('PDF 可正常阅读，但未能保存续读文件。请检查浏览器空间和存储权限。',true);
+      }
+    })();
+    await pendingSave;
+  }
+  async function choose() {
+    if (copies || !supported) return $('pdf-input').click();
+    const ticket = ++serial;
+    try {
+      const [handle] = await window.showOpenFilePicker({
+        multiple:false, types:[{description:'PDF 文档', accept:{'application/pdf':['.pdf']}}]
+      });
+      await display(ticket,await handle.getFile(),{handle});
+    } catch (e) {
+      if (e.name === 'AbortError' || ticket !== serial) return;
+      toast('无法关联原文件，可使用普通文件选择方式。',true);
+      $('pdf-input').click();
+    }
+  }
+  $('open').onclick = $('retry').onclick = choose;
+  $('pdf-input').onchange = e => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (file) display(++serial,file,{copy:copies});
+  };
+  $('open-sample').onclick = () => { $('guide').close(); sample(); };
+
+  document.addEventListener('dragover', e => {
+    if (!e.dataTransfer.types.includes('Files')) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
+    $('drop').hidden = false;
+  });
+  document.addEventListener('dragleave', e => { if (!e.relatedTarget) $('drop').hidden = true; });
+  document.addEventListener('drop', async e => {
+    $('drop').hidden = true;
+    if (!e.dataTransfer.types.includes('Files')) return;
+    e.preventDefault();
+    if (document.querySelector('dialog[open]')) return;
+    const file = e.dataTransfer.files[0];
+    if (!file) return;
+    const ticket = ++serial, copy = copies;
+    let handle;
+    if (!copy) {
+      // Capture the handle inside the drop event, before DataTransfer is cleared.
+      try { handle = await e.dataTransfer.items[0]?.getAsFileSystemHandle?.(); } catch {}
+    }
+    await display(ticket,file,{handle:handle?.kind === 'file' ? handle : null,copy});
+  });
+
+  async function promptAgain(meta,handle,message) {
+    if (!reader.current.total) {
+      const expected = serial + 1;
+      await sample(false);
+      if (serial !== expected) return;
+    }
+    if (recent.open || reconnect.open) return;
+    const pos = getPosition(meta.id);
+    $('resume-file').textContent = meta.filename + (pos ? ' · 第 ' + pos.page + ' 页' : '');
+    $('resume-help').textContent = message;
+    $('grant').hidden = !handle;
+    $('grant').onclick = async () => {
+      try {
+        if (await handle.requestPermission({mode:'read'}) !== 'granted') {
+          $('resume-help').textContent = '没有获得读取权限。可重新授权或重新选择 PDF。';
+          return;
+        }
+        const file = await handle.getFile();
+        if (!reconnect.open) return;
+        reconnect.close();
+        await display(++serial,file,{handle,existing:meta});
+      } catch {
+        $('grant').hidden = true;
+        $('resume-help').textContent = '无法读取原文件，可能已移动或删除。请重新选择 PDF。';
+      }
+    };
+    $('locate').onclick = () => { reconnect.close(); choose(); };
+    reconnect.showModal();
+  }
+  async function restore(meta) {
+    const ticket = ++serial;
+    try {
+      const source = await shelf.source(meta.id);
+      if (ticket !== serial) return;
+      if (meta.kind === 'copy' && source instanceof Blob) {
+        const file = new File([source],meta.filename,{type:'application/pdf'});
+        return display(ticket,file,{existing:meta});
+      }
+      if (meta.kind === 'link' && source?.getFile) {
+        const permission = await source.queryPermission({mode:'read'});
+        if (ticket !== serial) return;
+        if (permission !== 'granted') return promptAgain(meta,source,'浏览器需要你确认读取原文件。允许后将回到上次的阅读位置。');
+        return display(ticket,await source.getFile(),{handle:source,existing:meta});
+      }
+      return promptAgain(meta,null,'本机只保留了阅读进度和书签。请重新选择同一份 PDF 继续阅读。');
+    } catch {
+      if (ticket === serial) return promptAgain(meta,null,'无法读取上次的 PDF。原文件可能已移动或删除。请重新选择文件。');
+    }
+  }
+
+  async function list() {
+    await pendingSave;
+    const target = $('recent-list');
+    let docs;
+    try { docs = await shelf.list(); }
+    catch { target.textContent = '无法读取最近文档，请检查浏览器存储权限。'; return; }
+    target.replaceChildren();
+    if (!docs.length) {
+      target.append(element('p','jump-empty','还没有阅读记录。打开或拖入一份 PDF 后，可在这里继续阅读。'));
+      return;
+    }
+    for (const meta of docs.sort((a,b) => b.opened - a.opened)) {
+      const {id, filename, total, kind, size} = meta;
+      const pos = getPosition(id);
+      const current = id === reader.current.id;
+      const row = element('div','recent-row' + (current ? ' is-current' : ''));
+      const button = element('button','recent-open');
+      button.title = filename;
+      const title = element('strong','recent-name', filename);
+      const line = element('span','recent-page', (current?'正在阅读 · ':'') + '第 ' + (pos?.page || 1) + ' / ' +
+        total + ' 页　·　' + kinds[kind] + '　·　' + formatSize(size));
+      const bar = document.createElement('progress');
+      bar.max = total;
+      bar.value = Math.min(total,pos?.page || 1);
+      button.append(title,line,bar);
+      button.onclick = () => {
+        recent.close();
+        if (id !== reader.current.id) restore(meta);
+      };
+      const remove = element('button','icon recent-remove');
+      remove.setAttribute('aria-label','移除 ' + filename);
+      remove.title = '移除这份文档的阅读数据';
+      remove.innerHTML = '<svg><use href="./assets/icons.svg#trash"/></svg>';
+      remove.onclick = () => ask('移除阅读记录','将移除「' + filename +
+        '」在此浏览器中的副本或关联、阅读进度和个人书签。磁盘上的原文件和生词本会保留。','确认移除',async () => {
+        if (!await shelf.remove(meta)) {
+          toast('阅读记录已在其他页面更改，请核对最新列表。',true);
+          return list();
+        }
+        const pos = getPosition(id);
+        if (!pos || lifetime(pos) === lifetime(meta)) {
+          prefs.set('position:' + id,null);
+          if (prefs.get('last') === id) prefs.set('last',null);
+        }
+        changes?.postMessage({id,lifetime:lifetime(meta)});
+        if (id === reader.current.id && lifetime(meta) === reader.current.lifetime) {
+          reader.forgetPosition();
+          await sample(false);
+        }
+        await list();
+      });
+      row.append(button,remove);
+      target.append(row);
+    }
+  }
+  $('recent').onclick = $('file-kind').onclick = () => {
+    marks.close();
+    recent.showModal();
+    list();
+  };
+  async function start() {
+    const id = prefs.get('last'), ticket = serial;
+    if (id) {
+      try {
+        const meta = await shelf.get(id);
+        if (ticket !== serial) return;
+        if (meta) return restore(meta);
+        prefs.set('last',null);
+      } catch { toast('无法读取上次的文档。请检查浏览器存储权限。',true); }
+    }
+    if (serial === ticket) await sample(false);
+  }
+  return {start};
+}

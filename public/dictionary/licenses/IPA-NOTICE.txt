@@ -1,0 +1,5 @@
+IPA data is installed locally from ipa-dict commit 972cd67dd5f96bc5660e28070cde26e3928abcd7.
+https://github.com/open-dict-data/ipa-dict/tree/972cd67dd5f96bc5660e28070cde26e3928abcd7
+US: based on lingz/cmudict-ipa (MIT), itself based on Carnegie Mellon CMUdict (retain upstream notice); stress markers made possible by kylebgorman/syllabify. See CMUDICT-IPA-MIT.txt, CMUDICT-LICENSE.txt, SYLLABIFY-MIT.txt (upstream public notices); https://github.com/lingz/cmudict-ipa ; https://github.com/cmusphinx/cmudict ; https://github.com/kylebgorman/syllabify .
+UK: from leoboiko/ipacards (GPL-3.0). See GPL-3.0.txt; https://github.com/leoboiko/ipacards . The original UK dataset is not bundled; download https://raw.githubusercontent.com/open-dict-data/ipa-dict/972cd67dd5f96bc5660e28070cde26e3928abcd7/data/en_UK.txt to tmp/pdf-vocab/sources/en_GB.txt for the local build.
+Changes: normalization of keys and separators and matching/splitting into locally generated shards. The UK and US records retain their respective source licences. Neither upstream data files nor the shards are distributed; user's source inputs are the fixed upstream versions. See IPA-DICT-MIT.txt.

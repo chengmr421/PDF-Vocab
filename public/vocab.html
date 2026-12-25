@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh-CN" translate="no">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>全部生词 · PDF 生词本</title>
+  <link rel="icon" href="./assets/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./vocab.css">
+  <script type="module" src="./vocab.mjs"></script>
+</head>
+<body>
+  <header class="top">
+    <div class="brand"><img src="./assets/mark.svg" alt="" width="37" height="37">PDF 生词本</div>
+    <span class="divider"></span>
+    <a href="./" id="reader-link"><svg aria-hidden="true"><use href="./assets/icons.svg#back"/></svg>返回阅读</a>
+    <button class="secondary" id="export-words" disabled title="导出所有生词和完整释义"><svg aria-hidden="true"><use href="./assets/icons.svg#download"/></svg>导出 CSV</button>
+  </header>
+  <main>
+    <div class="list-title">
+      <h1>全部生词<span id="total" aria-live="polite">0 条</span></h1>
+      <button id="toggle-definitions" class="secondary" aria-controls="word-rows">
+        <svg aria-hidden="true"><use href="./assets/icons.svg#eye-off"/></svg><span>隐藏中文释义</span>
+      </button>
+    </div>
+    <section class="word-panel" aria-label="生词列表">
+      <div class="filters">
+        <label class="search">
+          <svg aria-hidden="true"><use href="./assets/icons.svg#search"/></svg>
+          <input type="search" id="find-word" aria-label="搜索生词" placeholder="搜索单词、短语或释义" spellcheck="false" autocomplete="off">
+        </label>
+        <span id="matches" role="status" hidden></span>
+        <label class="order">
+          <svg aria-hidden="true"><use href="./assets/icons.svg#order"/></svg>
+          <select id="word-order" aria-label="排列顺序" autocomplete="off">
+            <option value="new">最近添加</option>
+            <option value="old">最早添加</option>
+            <option value="az">字母 A–Z</option>
+          </select>
+          <svg aria-hidden="true"><use href="./assets/icons.svg#down"/></svg>
+        </label>
+      </div>
+      <div id="word-scroll" tabindex="0" aria-label="滚动浏览生词">
+        <table id="word-table" hidden>
+          <colgroup><col class="num-col"><col class="term-col"><col><col class="source-col"></colgroup>
+          <thead><tr><th scope="col">序号</th><th scope="col">单词或短语<span class="term-help">点击查看全部释义</span></th><th scope="col">中文释义</th><th scope="col">来源</th></tr></thead>
+          <tbody aria-hidden="true" class="word-gap" hidden><tr><td></td></tr></tbody>
+          <tbody id="word-rows"></tbody>
+          <tbody aria-hidden="true" class="word-gap" hidden><tr><td></td></tr></tbody>
+        </table>
+        <div class="empty" id="empty-words" role="status">
+          <img src="./assets/empty.svg" width="174" height="126" alt="">
+          <h2>正在读取生词…</h2>
+          <p></p>
+          <button id="reset-filter" class="text-btn" hidden>清除搜索</button>
+        </div>
+      </div>
+    </section>
+    <p class="storage-hint"><svg aria-hidden="true"><use href="./assets/icons.svg#shield"/></svg>与阅读页共用当前浏览器中的生词本</p>
+  </main>
+  <dialog class="sheet" id="word-detail" aria-labelledby="detail-title detail-term">
+    <div class="sheet-heading">
+      <h2 id="detail-title">全部释义</h2>
+      <button class="icon" id="close-detail" type="button" aria-label="关闭全部释义" autofocus><svg aria-hidden="true"><use href="./assets/icons.svg#close"/></svg></button>
+    </div>
+    <div id="detail-scroll" tabindex="0">
+      <h3 id="detail-term" dir="auto"></h3>
+      <div class="phonetics" id="detail-phonetics"></div>
+      <div id="detail-lemma" class="lemma-row"></div>
+      <section id="saved-section">
+        <h4>收藏释义</h4>
+        <p id="saved-meaning" dir="auto"></p>
+      </section>
+      <p id="sense-status" role="status"></p>
+      <ol id="sense-list"></ol>
+    </div>
+  </dialog>
+</body>
+</html>

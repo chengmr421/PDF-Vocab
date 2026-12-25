@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="zh-CN" translate="no">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PDF 生词本</title>
+  <link rel="icon" href="./assets/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./dictionary.css">
+  <script type="module" src="./app.mjs"></script>
+</head>
+<body>
+  <header class="top">
+    <h1><img src="./assets/mark.svg" alt="" width="37" height="37">PDF 生词本</h1>
+    <span class="divider"></span>
+    <button id="open" class="primary"><svg><use href="./assets/icons.svg#folder"/></svg>打开 PDF</button>
+    <span class="hint">或拖入 PDF 文件</span>
+    <input id="pdf-input" type="file" accept="application/pdf,.pdf" hidden>
+    <button id="recent" aria-label="最近阅读" title="最近阅读与保存方式"><svg><use href="./assets/icons.svg#history"/></svg><span>最近阅读</span></button>
+    <label class="keep-label" title="仅影响接下来打开或拖入的 PDF。关闭后优先关联原文件。"><input type="checkbox" autocomplete="off" id="keep-copy" checked>在浏览器保存副本</label>
+    <div class="top-actions">
+      <span id="offline" class="status"><i></i><span id="status-text">正在准备词典</span></span>
+      <span class="divider"></span>
+      <button id="manage" title="词典管理" aria-label="词典管理"><svg><use href="./assets/icons.svg#dictionary"/></svg><span>词典管理</span></button>
+      <button id="help" class="icon" aria-label="使用帮助" title="使用帮助"><svg><use href="./assets/icons.svg#help"/></svg></button>
+      <button id="show-notes" class="icon" aria-controls="notes" aria-expanded="true"><svg aria-hidden="true"><use href="./assets/icons.svg#bookmark"/></svg><span>隐藏生词本</span></button>
+    </div>
+  </header>
+  <main>
+    <section id="reader" aria-label="PDF 阅读区">
+      <div class="toolbar">
+        <div class="file">
+          <svg class="pdf-badge" aria-hidden="true" viewBox="0 0 24 26" fill="none">
+            <path d="M5 2h9l6 6v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Z" fill="#fff6f4" stroke="#DE6657" stroke-width="1.4"/>
+            <path d="M14 2v6h6" stroke="#DE6657" stroke-width="1.4"/>
+            <rect x="1" y="11" rx="2" width="21" height="9" fill="#df6152"/>
+            <text fill="white" x="3.8" y="18" font-family="Arial" font-weight="bold" font-size="7.6">PDF</text>
+          </svg>
+          <span id="filename" dir="auto">正在打开文档…</span>
+          <span id="sample-badge" hidden>示例</span>
+          <button id="file-kind" title="查看最近阅读" hidden></button>
+        </div>
+        <div class="controls">
+          <button class="icon" id="prev" aria-label="上一页" title="定位到上一页（←）" disabled><svg><use href="./assets/icons.svg#prev"/></svg></button>
+          <label class="page-number"><input id="page" aria-label="当前页" inputmode="numeric" value="1" disabled><span>/</span><span id="pages">–</span></label>
+          <button class="icon" id="next" aria-label="下一页" title="定位到下一页（→）" disabled><svg><use href="./assets/icons.svg#next"/></svg></button>
+          <span class="divider"></span>
+          <button class="icon" id="minus" aria-label="缩小" title="缩小" disabled><svg><use href="./assets/icons.svg#minus"/></svg></button>
+          <label class="zoom"><span id="percent">100%</span><svg><use href="./assets/icons.svg#down"/></svg>
+            <select id="zoom" aria-label="缩放比例" disabled>
+              <option value="auto">自动缩放</option><option value="fit">适合宽度</option><option value="whole">适合整页</option>
+              <option>25%</option><option>33%</option><option>50%</option><option>67%</option><option>75%</option><option>80%</option><option>90%</option><option>100%</option><option>110%</option><option>125%</option><option>150%</option><option>175%</option><option>200%</option><option>250%</option><option>300%</option><option>350%</option><option>400%</option>
+            </select>
+          </label>
+          <button class="icon" id="plus" aria-label="放大" title="放大" disabled><svg><use href="./assets/icons.svg#plus"/></svg></button>
+        </div>
+        <div class="view-options">
+          <button id="bookmarks" title="目录与书签" aria-label="目录与书签" aria-controls="marks-panel" aria-expanded="false" disabled><svg><use href="./assets/icons.svg#outline"/></svg><span>目录与书签</span></button>
+          <button class="icon" id="fit" aria-label="适合宽度" title="适合宽度" disabled><svg><use href="./assets/icons.svg#fit"/></svg></button>
+          <button class="icon" id="focus" aria-label="专注阅读" title="专注阅读" aria-pressed="false"><svg><use href="./assets/icons.svg#expand"/></svg></button>
+        </div>
+      </div>
+      <section id="marks-panel" class="sheet" aria-label="目录与书签" hidden>
+        <div class="mark-tabs">
+          <button id="tab-outline" aria-pressed="true">PDF 目录</button>
+          <button id="tab-mine" aria-pressed="false">我的书签 <span id="mark-count">0</span></button>
+          <button id="hide-marks" class="icon" aria-label="关闭目录与书签"><svg><use href="./assets/icons.svg#close"/></svg></button>
+        </div>
+        <div id="mine-pane" hidden>
+          <form id="mark-form" autocomplete="off">
+            <input id="mark-name" maxlength="100" aria-label="书签名称" placeholder="书签名称（选填）">
+            <button class="primary" id="mark-save">添加书签</button>
+          </form>
+          <div class="mark-hint"><span id="mark-tip"></span><button id="cancel-rename" class="text-btn" hidden>取消修改</button></div>
+          <div id="mark-list" class="jump-list"></div>
+        </div>
+        <div id="outline-pane">
+          <label class="search"><svg><use href="./assets/icons.svg#search"/></svg><input type="search" id="outline-filter" aria-label="搜索 PDF 目录" placeholder="搜索 PDF 目录" autocomplete="off"></label>
+          <div id="outline-list" class="jump-list"></div>
+        </div>
+      </section>
+      <div id="notice" role="status" hidden><svg><use href="./assets/icons.svg#scan"/></svg><span></span></div>
+      <div id="viewport" tabindex="0" aria-label="PDF 连续阅读区">
+        <div id="paper"></div>
+      </div>
+      <div id="loading" hidden>正在载入 PDF…</div>
+      <div id="open-error" hidden><p></p><button class="secondary" id="retry">重新选择 PDF</button></div>
+    </section>
+    <div id="shade" hidden></div>
+    <aside aria-label="生词本" id="notes">
+      <div class="notes-top">
+        <div class="notes-heading">
+          <h2><svg><use href="./assets/icons.svg#bookmark"/></svg>生词本<span id="count">0</span></h2>
+          <button class="text-btn" id="manual"><svg><use href="./assets/icons.svg#plus"/></svg>手动添加</button>
+          <button class="icon" id="hide-notes" aria-label="收起生词本"><svg><use href="./assets/icons.svg#close"/></svg></button>
+        </div>
+        <label class="search"><svg><use href="./assets/icons.svg#search"/></svg>
+          <input type="search" aria-label="搜索生词本" id="search" spellcheck="false" placeholder="搜索单词或释义" autocomplete="off">
+        </label>
+      </div>
+      <div id="list">
+        <div class="empty" id="empty">
+          <img src="./assets/empty.svg" alt="" width="174" height="126">
+          <h3>还没有收藏的生词</h3>
+          <p>在 PDF 中选中单词或短语<br>点击「加入生词本」即可收藏</p>
+        </div>
+        <div id="no-results" class="empty" hidden><h3>没有找到匹配的生词</h3><button class="text-btn" id="reset-search">清除搜索</button></div>
+        <div id="entries"></div>
+      </div>
+      <footer>
+        <div class="notes-actions">
+          <a class="primary" id="all-words" href="./vocab.html" target="_blank" rel="opener" title="在新标签页打开生词本">全部生词<svg aria-hidden="true"><use href="./assets/icons.svg#open-tab"/></svg></a>
+          <button class="secondary" id="export" disabled><svg><use href="./assets/icons.svg#download"/></svg>导出 CSV</button>
+        </div>
+        <div id="storage-status"><svg><use href="./assets/icons.svg#shield"/></svg><span>生词仅保存在当前浏览器</span></div>
+      </footer>
+    </aside>
+  </main>
+  <template id="entry-template">
+    <article class="entry">
+      <div class="entry-heading"><h3 dir="auto"><button class="reopen" title="查看词典与编辑生词"></button></h3>
+        <button class="icon modify" title="编辑" aria-label="编辑"><svg><use href="./assets/icons.svg#edit"/></svg></button>
+        <button class="icon remove" title="删除" aria-label="删除"><svg><use href="./assets/icons.svg#trash"/></svg></button>
+      </div>
+      <div class="phonetics"></div>
+      <p class="meaning" dir="auto"></p><p class="example" dir="auto"></p>
+      <button class="origin"></button>
+    </article>
+  </template>
+
+  <div id="drop" hidden><div><svg><use href="./assets/icons.svg#upload"/></svg>松开以打开 PDF</div></div>
+  <section id="card" class="sheet" role="dialog" aria-labelledby="card-heading" hidden>
+    <div class="sheet-heading">
+      <h2 id="card-heading">划词查询</h2>
+      <button class="icon" id="dismiss" title="关闭" aria-label="关闭查词卡片"><svg><use href="./assets/icons.svg#close"/></svg></button>
+    </div>
+    <form id="word-form" autocomplete="off" spellcheck="false">
+      <div id="form-body">
+        <label class="sr" for="word">单词或短语</label>
+        <div class="word-input">
+          <textarea lang="en" rows="1" placeholder="输入单词或短语" id="word" required></textarea>
+          <button class="icon" type="button" id="lookup" title="重新查词" aria-label="重新查词"><svg><use href="./assets/icons.svg#search"/></svg></button>
+        </div>
+        <div id="od-matches" class="lemma-row" role="group" aria-label="单词原形"></div>
+        <div id="pronunciations" hidden></div>
+        <div class="lookup-meta"><span id="dictionary-result" role="status"></span><button type="button" id="show-pairs" class="text-btn" aria-controls="open-entries" hidden>收起例句</button><button type="button" id="online" class="text-btn" hidden>用 DeepL 翻译选文</button></div>
+        <nav id="od-nav" aria-label="按词性跳转"></nav>
+        <div id="lookup-body" role="region" tabindex="0" aria-label="本地查词结果">
+          <div id="choices" aria-label="可选释义"></div>
+          <div id="lexical-info" hidden>
+            <section id="example-box" aria-label="双语例句" hidden>
+              <div class="example-head"><span id="example-label">双语例句</span><button type="button" id="next-example" class="text-btn" hidden></button></div>
+              <p lang="en" id="example-en"></p>
+              <p id="example-zh"></p>
+              <details id="example-attribution" hidden><summary>例句来源</summary><small></small></details>
+            </section>
+            <div id="word-forms"></div>
+            <div id="related-words"></div>
+          </div>
+          <div id="open-entries"></div>
+        </div>
+        <div class="field definition-heading">
+          <label for="definition">收藏释义<span id="choice-hint" hidden>选好后可继续修改</span></label>
+          <button type="button" id="collect-all" aria-pressed="false" aria-controls="definition" hidden>收藏全部释义</button>
+        </div>
+        <textarea id="definition" placeholder="选择上方释义，或手动填写" rows="2" required></textarea>
+        <label class="field" for="sentence">PDF 原句<span>选填</span></label>
+        <textarea id="sentence" lang="en" placeholder="可手动补充原句" rows="2"></textarea>
+        <div class="source-fields" id="source-fields">
+          <label>PDF 文件名<input id="source-file" placeholder="选填"></label>
+          <label>页码<input id="source-page" type="number" min="1" step="1" placeholder="选填"></label>
+        </div>
+        <div id="source-note"></div>
+        <div id="form-error" class="error" role="alert"></div>
+      </div>
+      <div class="form-actions">
+        <div id="edit-conflict" hidden>
+          <p role="alert" class="error"></p>
+          <button type="button" class="text-btn" id="reload-record">放弃草稿，载入最新版本</button>
+          <button type="button" class="text-btn" id="keep-draft">转为新增，保留草稿</button>
+        </div>
+        <button type="submit" class="primary" id="save"><svg><use href="./assets/icons.svg#plus"/></svg><span>加入生词本</span></button>
+      </div>
+    </form>
+  </section>
+  <dialog id="history" class="sheet" aria-labelledby="history-heading">
+    <div class="sheet-heading"><h2 id="history-heading"><svg><use href="./assets/icons.svg#history"/></svg>最近阅读</h2><button class="icon" aria-label="关闭" data-close><svg><use href="./assets/icons.svg#close"/></svg></button></div>
+    <div id="recent-list"></div>
+    <div class="history-options">
+      <label class="keep-label"><input type="checkbox" autocomplete="off" id="save-copy" checked>为新打开的 PDF 保存浏览器副本</label>
+      <p id="save-info"></p>
+    </div>
+  </dialog>
+  <dialog id="reconnect" class="sheet" aria-labelledby="resume-heading">
+    <div class="sheet-heading"><h2 id="resume-heading">继续阅读</h2><button class="icon" aria-label="关闭" data-close><svg><use href="./assets/icons.svg#close"/></svg></button></div>
+    <div class="dialog-content">
+      <h3 id="resume-file" dir="auto"></h3>
+      <p id="resume-help"></p>
+      <div class="row"><button id="grant" class="primary">允许读取并继续</button><button id="locate" class="secondary">重新选择 PDF</button></div>
+    </div>
+  </dialog>
+  <dialog id="settings" class="sheet">
+    <div class="sheet-heading"><h2>词典管理</h2><button class="icon" aria-label="关闭" data-close><svg><use href="./assets/icons.svg#close"/></svg></button></div>
+    <div class="dialog-content">
+      <h3>内置英汉词典</h3>
+      <p id="dict-info"></p>
+      <p class="dict-license">Open Dictionary v2.0 由 ahpxex 制作，源自 English Wiktionary 贡献者的内容。<a href="./dictionary/open/NOTICE.txt" target="_blank" rel="noopener">数据来源与改动</a> · <a href="./dictionary/open/CC-BY-SA-4.0.txt" target="_blank" rel="noopener">CC BY-SA 4.0</a></p>
+      <h3>自定义词库<span class="counter" id="custom-total"></span></h3>
+      <p>导入 UTF-8 编码的 CSV。前两列为 <code>word,definition</code>，可按模板补充英美音标、词性、双语例句和词形。自定义释义优先显示，重新导入同词会替换旧的自定义内容。</p>
+      <div class="row">
+        <button class="secondary" id="import"><svg><use href="./assets/icons.svg#upload"/></svg>导入 CSV</button>
+        <input type="file" id="csv-input" accept=".csv,text/csv" hidden>
+        <button class="text-btn" id="template">下载模板</button>
+        <button class="text-btn danger" id="clear-custom" disabled>清空自定义</button>
+      </div>
+      <div id="import-status" role="status"></div>
+      <h3>在线翻译<span id="online-status" class="counter">未启用</span></h3>
+      <p id="online-info">可选用 DeepL 翻译短语或句子。密钥保留在本地服务端，配置方法见项目说明。</p>
+    </div>
+  </dialog>
+  <dialog id="guide" class="sheet">
+    <div class="sheet-heading"><h2>使用帮助</h2><button class="icon" aria-label="关闭" data-close><svg><use href="./assets/icons.svg#close"/></svg></button></div>
+    <div class="dialog-content">
+      <h3>阅读 PDF</h3>
+      <p>点击「打开 PDF」或把文件拖入窗口。向下滚动即可连续阅读。工具栏显示当前页，可用 ← / → 定位相邻页，或输入页码按回车跳转。点击缩放比例可切换显示方式。按 Esc 退出专注阅读。</p>
+      <h3>继续阅读与书签</h3>
+      <p>重新启动时自动打开上次的 PDF，恢复页内位置和缩放。点击「最近阅读」切换文档、移除记录或调整保存方式。点击「目录与书签」会先显示 PDF 目录和对应页码。选择章节可跳转，切换到「我的书签」可保存当前阅读位置。</p>
+      <h3>查词与收藏</h3>
+      <p>双击单词或拖选短语即可查词。查询框保留所选拼写，释义上方显示原形。比如选中 excused，新收藏和 CSV 会保存 excuse，PDF 原句仍保留 excused。一个词形可能对应多个原形，如 leaves 可选 leaf 或 leave。请按原句切换，并核对保存按钮上的单词。没有识别出原形时，按输入的拼写保存。</p>
+      <p>自定义释义优先显示。内置词典先查 Open Dictionary 的原词和原形，找不到释义时再用 ECDICT。划词默认选中「收藏全部释义」，按词性合并中文短译，包括生僻义。点选单条或手动编辑后，点击「加入生词本」才会保存。详细解释和双语例句仅供查阅。点击已收藏的单词可再次查词和编辑。扫描页需要先做 OCR，也可以手动添加。</p>
+      <h3>复习生词</h3>
+      <p>点击右上角的「隐藏生词本」可扩大 PDF 阅读区，点击同一位置的「显示生词本」可恢复侧栏。窄窗口下点击右上角的书签图标打开生词本。</p>
+      <p>点击生词本底部的「全部生词」，可在新标签页查看所有收藏。两处生词列表都会显示词典收录的音标。点击「全部生词」中的单词，可查看全部释义。点击「隐藏中文释义」后，点击任一行的「查看释义」就能单独核对这个词。点击「显示中文释义」可恢复全部释义。</p>
+      <h3>本地保存</h3>
+      <p>默认在本机浏览器保存 PDF 副本。打开文件前取消勾选可改为关联原文件，浏览器可能需要重新授权。PDF 及书签不会上传。生词和自定义词库保存在当前浏览器的 IndexedDB 中。清除站点数据或关闭无痕窗口可能丢失记录，请定期导出 CSV。</p>
+      <button class="secondary" id="open-sample">打开示例 PDF</button>
+    </div>
+  </dialog>
+  <dialog id="confirm" class="sheet">
+    <div class="sheet-heading"><h2>确认删除</h2></div>
+    <div class="dialog-content"><p></p><div class="row"><button class="secondary" data-close>取消</button><button id="confirm-action" class="primary">确认删除</button></div></div>
+  </dialog>
+  <div id="toast" role="status" hidden></div>
+</body>
+</html>

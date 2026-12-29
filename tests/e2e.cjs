@@ -84,6 +84,10 @@ async function run() {
   console.log('Output:',out);
   await launch();
   console.log('Browser:',app.browser().version(),executablePath);
+  if (!process.argv.includes('--study-only') && !process.argv.includes('--sources-only')) {
+    await require('./folder.cjs')({browser:app.browser(),origin,out});
+    if (process.argv.includes('--folder-only')) return;
+  }
   if (!process.argv.includes('--study-only')) await require('./sources.cjs')({browser:app.browser(),origin,out});
   if (process.argv.includes('--sources-only')) return;
   await require('./study.cjs')({browser:app.browser(),origin,out});

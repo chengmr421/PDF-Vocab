@@ -57,6 +57,7 @@ svg:not(.pdf-badge) {
 .top { height: var(--header); padding: 0 26px; gap: 24px; border-bottom: 1px solid var(--line) }
 #open { gap: 9px; height: 39px; min-width: 123px }
 #open svg { width: 20px; height: 20px }
+#open-folder { margin-left: -14px; height: 39px; padding-inline: 13px; flex: none }
 .hint { font-size: 13px; color: #849093; margin-left: -10px }
 .top-actions { margin-left: auto; gap: 12px }
 .status { gap: 9px; color: var(--sub); font-size: 13px }
@@ -253,9 +254,13 @@ button.lemma-pair[aria-pressed="true"] { color: white; background: var(--accent)
   .controls .divider { margin: 0 8px }
   .notes-top { padding: 18px 19px 8px }
 }
+@media (max-width:1110px) {
+  .top { padding: 0 16px; gap: 14px }
+  #open-folder { margin-left: -5px }
+  #file-kind { display: none }
+}
 @media (max-width:1000px) {
   :root { --side: 300px; --header: 62px; --bar: 50px }
-  .top { padding: 0 16px; gap: 16px }
   .hint,#sample-badge,.view-options #fit { display: none }
   .file { gap: 5px }
   .controls .divider { margin: 0 4px }
@@ -268,6 +273,9 @@ button.lemma-pair[aria-pressed="true"] { color: white; background: var(--accent)
   .top-actions .divider { margin-left: 0 }
   #manage { padding-inline: 6px }
 }
+@media (850px < width <= 930px) {
+  #manage span { display: none }
+}
 @media (max-width:850px) {
   main { display: block }
   #reader { height: 100% }
@@ -278,6 +286,9 @@ button.lemma-pair[aria-pressed="true"] { color: white; background: var(--accent)
   #manual { margin-left: auto; margin-right: 12px }
   #offline,.top-actions .divider { display: none }
 }
+@media (max-width:670px) {
+  .top { gap: 10px; padding: 0 12px }
+}
 @media (max-width:630px) {
   :root { --header: 60px; --bar: 83px }
   .toolbar { flex-wrap: wrap; justify-content: center; align-content: center; row-gap: 4px; padding: 5px 12px }
@@ -286,7 +297,6 @@ button.lemma-pair[aria-pressed="true"] { color: white; background: var(--accent)
   #filename { font-size: 13px }
   .view-options { margin: 0 }
   .top-actions { gap: 1px }
-  .top { gap: 12px; padding: 0 12px }
   .top .divider,#manage span { display: none }
   #manage { padding: 6px }
   h1 { font-size: 17px; gap: 7px }
@@ -437,21 +447,48 @@ button.lemma-pair[aria-pressed="true"] { color: white; background: var(--accent)
 .outline-toggle svg { width: 15px; height: 15px }
 .outline-toggle[aria-expanded="false"] svg { transform: rotate(-90deg) }
 .outline-indent { flex: none; width: 30px }
-@media (max-width:1240px) {
+/* Local folder browser */
+#folder-dialog { width: 540px }
+#folder-dialog[open] { display: flex; flex-direction: column }
+#folder-dialog .sheet-heading { gap: 10px }
+#folder-heading { flex: 1; min-width: 0 }
+#folder-heading svg { color: var(--accent) }
+#folder-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+#folder-dialog .search { margin: 16px 22px 6px; flex: none }
+#folder-count { font-size: 12px; color: var(--sub); white-space: nowrap }
+#folder-status { font-size: 13px; color: var(--sub); padding: 9px 23px 6px }
+#folder-status:empty,.folder-path:empty { display: none }
+#folder-list { padding: 4px 12px 12px }
+.folder-open { width: 100%; gap: 12px; padding: 12px; color: #85948f; text-align: start; white-space: normal }
+.folder-open:hover { background: #f3f7f6 }
+.folder-open[aria-current] { background: var(--tint) }
+.folder-label { flex: 1; min-width: 0; overflow-wrap: anywhere; color: var(--ink) }
+.folder-name { font-weight: 600 }
+.folder-open:hover .folder-name { color: var(--accent) }
+.folder-path { display: block; margin-top: 3px; color: var(--sub); font-size: 12px }
+.folder-current { flex: none; font-size: 12px; color: var(--deep) }
+.folder-open:not([aria-current]) .folder-current { display: none }
+@media (max-width:1380px) {
   .top .hint { display: none }
 }
-@media (max-width:1110px) {
+@media (max-width:1210px) {
   .top > .keep-label { display: none }
-  #file-kind { display: none }
   #recent { margin: 0 }
+}
+@media (max-width:1050px) {
+  #recent span { display: none }
+  #recent { width: 30px; padding-inline: 4px }
 }
 @media (max-width:970px) {
   #bookmarks span { display: none }
   #bookmarks { padding-inline: 7px }
 }
-@media (max-width:740px) {
-  #recent span { display: none }
-  #recent { width: 30px; padding-inline: 4px }
+@media (630px < width <= 740px), (max-width:560px) {
+  #open-folder { width: 36px; min-height: 34px; height: 36px; padding: 0 }
+  #open-folder span { display: none }
+}
+@media (max-width:630px) {
+  #open-folder { height: 34px; min-height: 34px; font-size: 13px; margin-left: 0 }
 }
 @media (max-width:460px) {
   .top { gap: 6px; padding-inline: 8px }
@@ -461,15 +498,24 @@ button.lemma-pair[aria-pressed="true"] { color: white; background: var(--accent)
   #bookmarks,#focus { width: 29px; padding-inline: 2px }
   h1 { font-size: 16px }
 }
-@media (max-width:390px) {
+@media (max-width:425px) {
   h1 img { display: none }
   #open svg { display: none }
+  #folder-dialog .sheet-heading { padding-inline: 14px 9px; gap: 6px }
+  #folder-dialog .search { margin-inline: 14px }
+  #folder-list { padding-inline: 5px }
+}
+@media (max-width:390px) {
   #recent { width: 26px }
   .keep-label { white-space: normal }
   .zoom { min-width: 51px }
   .controls .divider { display: none }
   .page-number { gap: 3px }
   .controls .icon { width: 25px }
+}
+@media (max-width:355px) {
+  .top h1 { font-size: 0; gap: 0 }
+  .top h1 img { display: block }
 }
 
 /* Book and chapter pickers are shared by the reader and the vocabulary table. */

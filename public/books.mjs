@@ -1,5 +1,6 @@
 import {shelf, prefs, getPosition, lifetime, onPositionRemoved} from './reading-store.mjs';
 import {createBookmarks} from './bookmarks.mjs';
+import {createFolderPicker} from './folder-picker.mjs';
 import {sampleName} from './pdf-document.mjs';
 
 const $ = id => document.getElementById(id);
@@ -100,7 +101,11 @@ export function createBooks({reader, ask, toast}) {
       }
     })();
     await pendingSave;
+    return id;
   }
+  const folder = createFolderPicker({reader, toast,
+    openFile:(file,handle) => display(++serial,file,{copy:copies,handle:copies ? null : handle})});
+  $('open-folder').onclick = () => { marks.close(); folder.open(); };
   let fileTarget;
   function pickFile(target) {
     fileTarget = target;
@@ -143,15 +148,21 @@ export function createBooks({reader, ask, toast}) {
     if (!e.dataTransfer.types.includes('Files')) return;
     e.preventDefault();
     if (document.querySelector('dialog[open]')) return;
-    const file = e.dataTransfer.files[0];
-    if (!file) return;
-    const ticket = ++serial, copy = copies;
+    const file = e.dataTransfer.files[0], item = e.dataTransfer.items[0];
+    const directory = item?.webkitGetAsEntry?.()?.isDirectory;
+    const previous = serial, copy = copies;
     let handle;
-    if (!copy) {
+    if (!copy || directory) {
       // Capture the handle inside the drop event, before DataTransfer is cleared.
-      try { handle = await e.dataTransfer.items[0]?.getAsFileSystemHandle?.(); } catch {}
+      try { handle = await item?.getAsFileSystemHandle?.(); } catch {}
+      if (serial !== previous || document.querySelector('dialog[open]')) return;
     }
-    await display(ticket,file,{handle:handle?.kind === 'file' ? handle : null,copy});
+    if (handle?.kind === 'directory') {
+      marks.close();
+      return folder.load(handle);
+    }
+    if (directory) return toast('请点击「打开文件夹」选择这个文件夹。',true);
+    if (file) await display(++serial,file,{handle:handle?.kind === 'file' ? handle : null,copy});
   });
 
   async function promptAgain(meta,handle,message,target) {

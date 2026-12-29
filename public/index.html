@@ -13,9 +13,11 @@
   <header class="top">
     <h1><img src="./assets/mark.svg" alt="" width="37" height="37">PDF 生词本</h1>
     <span class="divider"></span>
-    <button id="open" class="primary"><svg><use href="./assets/icons.svg#folder"/></svg>打开 PDF</button>
-    <span class="hint">或拖入 PDF 文件</span>
+    <button id="open" class="primary"><svg aria-hidden="true"><use href="./assets/icons.svg#file"/></svg>打开 PDF</button>
     <input id="pdf-input" type="file" accept="application/pdf,.pdf" hidden>
+    <button id="open-folder" class="secondary" aria-label="打开文件夹" aria-haspopup="dialog" aria-controls="folder-dialog" title="打开文件夹，选择其中的 PDF"><svg aria-hidden="true"><use href="./assets/icons.svg#folder"/></svg><span>打开文件夹</span></button>
+    <input id="folder-input" type="file" webkitdirectory multiple hidden>
+    <span class="hint">或直接拖入</span>
     <button id="recent" aria-label="最近阅读" title="最近阅读与保存方式"><svg><use href="./assets/icons.svg#history"/></svg><span>最近阅读</span></button>
     <label class="keep-label" title="仅影响接下来打开或拖入的 PDF。关闭后优先关联原文件。"><input type="checkbox" autocomplete="off" id="keep-copy" checked>在浏览器保存副本</label>
     <div class="top-actions">
@@ -30,12 +32,7 @@
     <section id="reader" aria-label="PDF 阅读区">
       <div class="toolbar">
         <div class="file">
-          <svg class="pdf-badge" aria-hidden="true" viewBox="0 0 24 26" fill="none">
-            <path d="M5 2h9l6 6v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Z" fill="#fff6f4" stroke="#DE6657" stroke-width="1.4"/>
-            <path d="M14 2v6h6" stroke="#DE6657" stroke-width="1.4"/>
-            <rect x="1" y="11" rx="2" width="21" height="9" fill="#df6152"/>
-            <text fill="white" x="3.8" y="18" font-family="Arial" font-weight="bold" font-size="7.6">PDF</text>
-          </svg>
+          <svg class="pdf-badge" aria-hidden="true"><use href="./assets/icons.svg#pdf"/></svg>
           <span id="filename" dir="auto">正在打开文档…</span>
           <span id="sample-badge" hidden>示例</span>
           <button id="file-kind" title="查看最近阅读" hidden></button>
@@ -161,7 +158,7 @@
     </article>
   </template>
 
-  <div id="drop" hidden><div><svg><use href="./assets/icons.svg#upload"/></svg>松开以打开 PDF</div></div>
+  <div id="drop" hidden><div><svg><use href="./assets/icons.svg#upload"/></svg>松开以打开 PDF 或文件夹</div></div>
   <section id="card" class="sheet" role="dialog" aria-labelledby="card-heading" hidden>
     <div class="sheet-heading">
       <h2 id="card-heading">划词查询</h2>
@@ -220,6 +217,29 @@
       </div>
     </form>
   </section>
+  <dialog id="folder-dialog" class="sheet" aria-labelledby="folder-heading">
+    <div class="sheet-heading">
+      <h2 id="folder-heading"><svg aria-hidden="true"><use href="./assets/icons.svg#folder"/></svg><span id="folder-name" dir="auto"></span></h2>
+      <button id="refresh-folder" class="icon" aria-label="刷新文件列表" title="刷新文件列表"><svg aria-hidden="true"><use href="./assets/icons.svg#refresh"/></svg></button>
+      <button id="change-folder" class="text-btn">更换文件夹</button>
+      <button class="icon" aria-label="关闭文件夹列表" data-close><svg aria-hidden="true"><use href="./assets/icons.svg#close"/></svg></button>
+    </div>
+    <label class="search">
+      <svg aria-hidden="true"><use href="./assets/icons.svg#search"/></svg>
+      <input id="folder-query" type="search" aria-label="搜索文件名或子文件夹" placeholder="搜索文件名或子文件夹" autocomplete="off" spellcheck="false">
+      <span id="folder-count" role="status"></span>
+    </label>
+    <p id="folder-status" role="status"></p>
+    <div id="folder-list" class="jump-list"></div>
+  </dialog>
+  <template id="folder-item">
+    <button class="folder-open">
+      <svg class="pdf-badge" aria-hidden="true"><use href="./assets/icons.svg#pdf"/></svg>
+      <span class="folder-label"><strong class="folder-name" dir="auto"></strong><span class="folder-path" dir="auto"></span></span>
+      <span class="folder-current">正在阅读</span>
+      <svg aria-hidden="true"><use href="./assets/icons.svg#next"/></svg>
+    </button>
+  </template>
   <dialog id="history" class="sheet" aria-labelledby="history-heading">
     <div class="sheet-heading"><h2 id="history-heading"><svg><use href="./assets/icons.svg#history"/></svg>最近阅读</h2><button class="icon" aria-label="关闭" data-close><svg><use href="./assets/icons.svg#close"/></svg></button></div>
     <div id="recent-list"></div>
@@ -260,6 +280,7 @@
     <div class="dialog-content">
       <h3>阅读 PDF</h3>
       <p>点击「打开 PDF」或把文件拖入窗口。向下滚动即可连续阅读。工具栏显示当前页，可用 ← / → 定位相邻页，或输入页码按回车跳转。点击缩放比例可切换显示方式。按 Esc 退出专注阅读。</p>
+      <p>点击「打开文件夹」或将文件夹拖入阅读区，按文件名或子文件夹名搜索，点击列表中的 PDF 即可阅读。再次点击文件夹按钮可切换文档或更换文件夹。刷新网页后需要重新选择文件夹。</p>
       <p>按 Ctrl+F 或点击阅读工具栏的放大镜搜索整本 PDF。刚划完词时按 Ctrl+F 可直接查找选文。点击匹配计数可查看各页上下文。按 Enter 跳到下一处，Shift+Enter 回到上一处。取消「全词匹配」可搜索单词的一部分。没有文字层的扫描页需要先做 OCR。</p>
       <h3>继续阅读与书签</h3>
       <p>重新启动时自动打开上次的 PDF，恢复页内位置和缩放。点击「最近阅读」切换文档、移除记录或调整保存方式。点击「目录与书签」会先显示 PDF 目录和对应页码。选择章节可跳转，切换到「我的书签」可保存当前阅读位置。</p>

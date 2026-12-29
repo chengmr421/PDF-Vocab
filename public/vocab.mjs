@@ -3,13 +3,18 @@ import {dictionarySenses, formatSense, formatSenses, renderLemma} from './open-d
 import {listPhonetics, renderPhonetics, pronunciationList} from './phonetics.mjs';
 import {keyOf, wordFilter} from './core.mjs';
 import {exportWords} from './downloads.mjs';
+import {createReview} from './review.mjs';
+import {studyState, isDue} from './study.mjs';
+import {createSourceFilter,sourceLabel} from './source-filter.mjs';
 
 const $ = id => document.getElementById(id);
 const rows = $('word-rows'), scroll = $('word-scroll'), toggle = $('toggle-definitions');
 const listSounds = pronunciationList(scroll);
+const sources = createSourceFilter($('book-filter'),$('chapter-filter'),render);
 const preference = 'pdf-vocab:hide-definitions';
 const alphabet = new Intl.Collator('en', {sensitivity:'base', numeric:true});
 const sync = typeof BroadcastChannel === 'function' ? new BroadcastChannel('pdf-vocab-sync') : null;
+const updateReview = createReview({notify:() => sync?.postMessage('review'), refresh});
 let items = [], masked = false, request = 0, ready = false;
 let filterItems, alphabetical, filtered = [], first = 0;
 const revealed = new Set();
@@ -26,6 +31,34 @@ function displayMode() {
   toggle.classList.toggle('masked',masked);
   toggle.querySelector('span').textContent = masked ? '显示中文释义' : '隐藏中文释义';
   toggle.querySelector('use').setAttribute('href','./assets/icons.svg#' + (masked ? 'eye' : 'eye-off'));
+}
+
+function sourceLink(item,compact = false) {
+  const link = node('a','source-link');
+  link.href = './#source=' + item.id;
+  link.target = '_blank';
+  link.rel = 'noopener';
+  link.title = '打开 PDF 原文 · ' + sourceLabel(item);
+  link.setAttribute('aria-label',link.title);
+  if (compact) link.textContent = item.page ? '原文 · 第 ' + item.page + ' 页' : '打开原文';
+  else {
+    link.append(node('span',null,item.filename || '打开原文'));
+    const info = sourceLabel({...item,filename:''});
+    if (info) link.append(node('small',null,info));
+  }
+  link.onclick = event => {
+    if (event.ctrlKey || event.shiftKey || event.metaKey || event.altKey) return;
+    try {
+      const reader = window.opener;
+      if (!reader || reader.closed || reader.location.origin !== location.origin ||
+          !reader.document.getElementById('reader') || reader.document.querySelector('dialog[open],#card:not([hidden])') ||
+          reader.document.getElementById('bookmarks').disabled) return;
+      reader.postMessage({type:'pdf-vocab-source',id:item.id},location.origin);
+      reader.focus();
+      event.preventDefault();
+    } catch { /* A closed or navigated reader falls back to the ordinary link. */ }
+  };
+  return link;
 }
 
 function meaningCell(item) {
@@ -66,7 +99,7 @@ let detailId = 0, detailItem;
 function clearDetail() {
   ++detailId;
   detailItem = null;
-  for (const id of ['detail-term','detail-phonetics','detail-lemma','saved-meaning','sense-status','sense-list']) {
+  for (const id of ['detail-term','detail-phonetics','detail-review','detail-original','detail-lemma','saved-meaning','sense-status','sense-list']) {
     $(id).replaceChildren();
   }
 }
@@ -78,7 +111,13 @@ async function showDetail(item) {
   const token = detailId;
   const status = $('sense-status');
   $('detail-term').textContent = item.word;
+  const state = {learning:'学习中',difficult:'需巩固',mastered:'已掌握'}[studyState(item)];
+  $('detail-review').textContent = !item.review ? '新词 · 待首次复习'
+    : state + ' · 已复习 ' + item.review.count + ' 次 · ' + (isDue(item) ? '已到复习时间'
+      : '下次复习 ' + new Date(item.review.due).toLocaleString('zh-CN',{dateStyle:'medium',timeStyle:'short',hour12:false}));
   renderPhonetics($('detail-phonetics'),item.phonetics);
+  if (item.sentence) $('detail-original').append(node('p','example',item.sentence));
+  if (item.filename || item.bookId) $('detail-original').append(sourceLink(item));
   $('saved-section').hidden = false;
   $('saved-meaning').textContent = item.definition;
   status.textContent = '正在查询本地词典…';
@@ -148,13 +187,12 @@ function makeRow(item, index) {
   word.append(term,sounds);
   listSounds.attach(tr,sounds,item);
   const source = node('td','source');
-  if (item.filename) {
-    const filename = node('span',null,item.filename);
-    filename.title = item.filename;
-    source.append(filename);
-  }
-  if (item.page) source.append(node('small',null,'第 ' + item.page + ' 页'));
-  if (!source.hasChildNodes()) source.textContent = '—';
+  if (item.filename || item.bookId) {
+    source.append(sourceLink(item));
+    const mobile = sourceLink(item,true);
+    mobile.classList.add('mobile-source');
+    word.append(mobile);
+  } else source.textContent = sourceLabel(item) || '—';
   tr.append(node('td','index',index + 1),word,meaningCell(item),source);
   return tr;
 }
@@ -237,11 +275,11 @@ function render(keepPosition = false) {
   const query = keyOf($('find-word').value);
   const order = $('word-order').value;
   if (order === 'az') alphabetical ||= items.slice().sort((a,b) => alphabet.compare(a.word,b.word));
-  filtered = filterItems(query,order === 'az' ? alphabetical : items);
+  filtered = sources.filter(filterItems(query,order === 'az' ? alphabetical : items));
   if (order === 'old') filtered = filtered.slice().reverse();
   $('total').textContent = items.length.toLocaleString('zh-CN') + ' 条';
   $('export-words').disabled = !items.length;
-  $('matches').hidden = !query;
+  $('matches').hidden = !query && !sources.active;
   $('matches').textContent = '找到 ' + filtered.length + ' 条';
   $('word-table').setAttribute('aria-rowcount',filtered.length+1);
   // Refining a query often leaves all visible rows unchanged. In that case
@@ -251,7 +289,7 @@ function render(keepPosition = false) {
     filtered.slice(0,windowSize).every((item,i) => item === oldRows[i]);
   revealed.clear();
   if (!items.length) message('还没有收藏的生词','在阅读页划词收藏或手动添加，生词会自动出现在这里。');
-  else if (!filtered.length) message('没有找到匹配的生词','换个关键词试试，或清除搜索查看全部生词。',true);
+  else if (!filtered.length) message('没有找到匹配的生词','请更换关键词、书籍或章节。',true);
   else {
     $('empty-words').hidden = true;
     $('word-table').hidden = false;
@@ -269,6 +307,9 @@ async function refresh() {
     if (token !== request) return;
     ready = true;
     items = all.reverse();
+    sources.update(items);
+    $('book-filter').parentElement.hidden = !items.length;
+    updateReview(items);
     filterItems = wordFilter(items);
     alphabetical = null;
     syncDetail();
@@ -276,6 +317,7 @@ async function refresh() {
   } catch {
     if (token !== request) return;
     ready = false;
+    updateReview([]);
     if (detail.open) detail.close();
     listSounds.reset();
     rows.replaceChildren();
@@ -294,6 +336,7 @@ $('word-order').onchange = () => render();
 $('find-word').oninput = () => render();
 $('reset-filter').onclick = () => {
   $('find-word').value = '';
+  sources.reset();
   render();
   $('find-word').focus();
 };

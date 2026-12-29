@@ -18,6 +18,9 @@ h1 { font-size: 26px; gap: 12px }
 .word-panel { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; background: white; border-radius: 15px; border: 1px solid #dce6e3; box-shadow: 0 2px 5px #16352c04,0 8px 24px #28453905 }
 .filters { padding: 18px 24px; gap: 15px; border-bottom: 1px solid var(--line) }
 .filters .search { min-width: 0; width: min(380px,52%); border-radius: 8px }
+.filters .source-filters { flex: 1 0 32% }
+.filters .source-filters select { height: 39px }
+.filters:has(.source-filters:not([hidden])) .search { flex: 1 1 24% }
 #matches { color: var(--sub); font-size: 13px; white-space: nowrap }
 .order { position: relative; flex: none; margin-left: auto; height: 39px; border: 1px solid #dce6e3; border-radius: 8px }
 .order:hover { background: #f8faf9 }
@@ -41,6 +44,11 @@ td.index { font-variant-numeric: tabular-nums; color: #889791; font-size: 13px }
 td.source { font-size: 13px; color: #657670; padding-right: 24px }
 .source span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .source small { color: #768981; font-size: 12px }
+.source-link { display: block; font-size: 13px; font-weight: 500; color: var(--deep); text-decoration: none; overflow-wrap: anywhere }
+.source-link:hover { text-decoration: underline; text-underline-offset: 3px }
+.source-link.mobile-source { display: none; font-size: 12px; margin-top: 5px; white-space: normal }
+#detail-original .source-link { margin-top: 8px; font-size: 12px }
+#detail-original .source-link small { font: inherit; margin-left: 8px }
 .term-help { margin-left: 9px; font-size: 11px; font-weight: 400; color: #607b73 }
 .term { display: block; max-width: 100%; text-align: start; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--deep); border-radius: 3px }
 .term:hover,.term:focus-visible { text-decoration: underline; text-underline-offset: 4px }
@@ -52,6 +60,7 @@ tbody .phonetics { gap: 2px 12px; margin-top: 2px; white-space: normal }
 #detail-scroll:focus-visible { outline: 2px solid #9ad5bd; outline-offset: -2px }
 #detail-term { font-size: 25px; color: #183e35; line-height: 1.4 }
 #detail-phonetics { margin-top: 4px; font-size: 15px }
+#detail-review { color: #55716a; font-size: 13px; margin-top: 7px }
 #saved-section { background: #edf8f3; padding: 10px 14px 12px; border-radius: 10px; margin-top: 14px }
 #saved-section h4 { margin: 0 0 3px; font-size: 12px; color: var(--deep); font-weight: 600 }
 #saved-meaning,.sense-text { font-size: 15px; line-height: 1.65; white-space: pre-wrap }
@@ -71,6 +80,11 @@ tbody .phonetics { gap: 2px 12px; margin-top: 2px; white-space: normal }
 #empty-words { min-height: 94%; padding: 16px }
 #empty-words h2 { font-size: 18px; margin-bottom: 9px; color: #394f48 }
 #empty-words button { margin-top: 8px }
+@media (max-width:880px) {
+  .filters { flex-wrap: wrap; row-gap: 9px }
+  .filters .source-filters { flex-basis: 100%; order: 1 }
+  .filters .source-filters select { height: 34px }
+}
 @media (max-width:780px) {
   .term-help { display: none }
   main { width: calc(100% - 32px) }
@@ -95,6 +109,7 @@ tbody .phonetics { gap: 2px 12px; margin-top: 2px; white-space: normal }
   .order { height: 37px }
   .order select { font-size: 13px; width: 95px; padding-left: 10px }
   .order svg:first-child, .source-col, tr > :last-child { display: none }
+  .source-link.mobile-source { display: block }
   #matches { flex-basis: 100%; order: 1; padding-left: 2px }
   .num-col { width: 42px }
   .term-col { width: 37% }

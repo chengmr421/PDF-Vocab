@@ -91,24 +91,11 @@ main { height: calc(100dvh - var(--header)); display: grid; grid-template-column
 #fit.active,.focused #focus { background: var(--tint); color: var(--accent) }
 #viewport { min-height: 0; flex: 1; overflow: auto; background: #edf1f1; overscroll-behavior: contain; scrollbar-color: #c5ccce transparent }
 #paper { width: fit-content; min-width: 100%; padding: 24px 30px 44px }
-.pdf-page { background: white; position: relative; margin: 0 auto; box-shadow: 0 1px 3px #182f351a,0 4px 18px #233e450d; overflow: hidden }
+.pdf-page { background: white; position: relative; margin: 0 auto; box-shadow: 0 1px 3px #182f351a,0 4px 18px #233e450d; overflow: hidden; isolation: isolate }
 .pdf-page canvas { display: block; width: 100%; height: 100% }
-/* Copyright 2014 Mozilla Foundation
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
-/* Text layer layout adapted from Mozilla PDF.js 6.5.438; layout/selection styling modified for PDF 生词本. Apache-2.0. */
+/* Text layer layout adapted from Mozilla PDF.js 6.5.438, Apache-2.0. */
 .textLayer {
+  mix-blend-mode: multiply;
   position: absolute; inset: 0; line-height: 1; overflow: clip; text-align: initial;
   letter-spacing: normal; word-spacing: normal; text-size-adjust: none; -webkit-text-size-adjust: none;
   forced-color-adjust: none; transform-origin: 0 0; color-scheme: only light;
@@ -128,6 +115,12 @@ main { height: calc(100dvh - var(--header)); display: grid; grid-template-column
 .textLayer ::selection { background: #4ebd9d61; color: transparent }
 .textLayer br::selection { background: transparent }
 ::highlight(chosen-word) { background-color: #57caa362; color: transparent }
+::highlight(vocab-learning) { background-color: #ffdf5790; color: transparent }
+::highlight(vocab-difficult) { background-color: #ff914b91; color: transparent }
+::highlight(vocab-mastered) { background-color: #58d9a26e; color: transparent }
+::highlight(pdf-match) { background-color: #ffe16dcb; color: transparent }
+::highlight(pdf-source) { background-color: #82c9ff96; color: transparent }
+::highlight(pdf-current) { background-color: #ffab55ec; color: transparent; text-decoration: underline #b85208 }
 #notice { gap: 8px; font-size: 13px; padding: 8px 20px; color: #865d1f; background: #fff5dc; border-bottom: 1px solid #f3e6c5; justify-content: center }
 #loading,#toast { position: fixed; z-index: 20; left: 50%; transform: translateX(-50%); bottom: 36px; color: white; background: #203b35; padding: 11px 20px; border-radius: 10px; box-shadow: 0 5px 16px #0c2b2821; max-width: 90vw; overflow-wrap: anywhere }
 #loading { position: absolute; bottom: auto; top: calc(var(--bar) + 15px); font-size: 13px; z-index: 1; pointer-events: none }
@@ -151,6 +144,10 @@ main { height: calc(100dvh - var(--header)); display: grid; grid-template-column
 .empty h3 { color: #40514e; font-size: 16px; margin: 0 0 9px }
 .empty p { font-size: 13px; color: #7c898b; line-height: 1.85 }
 footer { border-top: 1px solid #e8edeb; padding: 17px 23px 16px; background: white }
+#today-review { display: flex; align-items: center; gap: 8px; text-decoration: none; color: var(--deep); font-weight: 600; margin-bottom: 12px; padding: 7px 9px; border-radius: 8px; background: #eef7f3 }
+#today-review:hover { background: #dff3eb }
+#today-count { margin-left: auto; font-size: 13px; font-weight: 500 }
+#today-review svg:last-child { width: 15px; height: 15px }
 #notes .notes-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px }
 #all-words { display: flex; align-items: center; justify-content: center; gap: 7px; text-decoration: none; border-radius: 8px; white-space: nowrap }
 #all-words svg { width: 17px; height: 17px }
@@ -234,7 +231,13 @@ button.lemma-pair[aria-pressed="true"] { color: white; background: var(--accent)
 .field span { font-size: 11px; color: #879492; margin-left: 6px; font-weight: 400 }
 .source-fields { display: grid; grid-template-columns: 1fr 76px; gap: 12px }
 .source-fields input { margin-top: 4px }
-#source-note { color: var(--sub); margin-top: 10px; font-size: 12px; overflow-wrap: anywhere }
+#card-keys { display: flex; align-items: center; color: #617971; font-size: 11px; gap: 3px }
+#card-keys kbd { font: inherit; padding: 0 4px; border: 1px solid #dce6e1; border-radius: 4px; background: #f6f9f7 }
+.source-meta { display: flex; gap: 14px; align-items: center; margin-top: 9px; font-size: 12px; color: var(--sub) }
+#source-note { max-width: 55%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.source-meta label { flex: 1; display: flex; align-items: center; gap: 7px; white-space: nowrap; min-width: 0 }
+#card #source-chapter { padding: 4px 7px; font-size: 12px; text-overflow: ellipsis; color: var(--ink); height: 30px }
+@media (max-width:355px) { #card-keys { font-size: 10px; gap: 1px } }
 #form-error:not(:empty) { margin-top: 10px }
 .form-actions { padding: 14px 19px 17px }
 #edit-conflict { display: flex; gap: 6px 12px; flex-wrap: wrap }
@@ -355,6 +358,31 @@ button.lemma-pair[aria-pressed="true"] { color: white; background: var(--accent)
 #bookmarks { height: 34px; font-size: 13px }
 #bookmarks:disabled { opacity: .5 }
 #bookmarks svg { width: 18px }
+.highlight-tools { display: flex; color: #455854; border-radius: 7px; flex: none }
+.highlight-tools:has([aria-pressed="true"]) { color: #765516; background: #fff4ca }
+.highlight-tools button { height: 33px; border-radius: 7px 0 0 7px; padding: 0 8px; gap: 6px; font-size: 13px }
+.highlight-tools button:hover { background: #70561410 }
+#highlight-menu { padding-inline: 3px; border-radius: 0 7px 7px 0 }
+#highlight-menu svg { width: 14px }
+#highlight-options { position: absolute; z-index: 4; top: calc(var(--bar) - 4px); right: 16px; padding: 16px 18px; display: grid; gap: 12px; width: min(278px,calc(100% - 28px)); max-height: calc(100% - var(--bar) - 6px); overflow: auto }
+#highlight-options p { font-size: 12px; color: var(--sub) }
+.highlight-legend { display: flex; justify-content: space-between; gap: 6px; font-size: 13px; border-bottom: 1px solid var(--line); padding-bottom: 12px }
+.highlight-legend i { display: inline-block; margin-right: 6px; width: 11px; height: 11px; background: #ffe17a; border-radius: 3px }
+.highlight-legend span:nth-child(2) i { background: #ffa66c }
+.highlight-legend span:nth-child(3) i { background: #86dfb8 }
+@media (max-width:1370px) {
+  #toggle-highlights span { display: none }
+  #toggle-highlights { padding-inline: 7px 4px }
+}
+@media (max-width:1160px) {
+  #bookmarks span { display: none }
+}
+@media (max-width:630px) {
+  .toolbar { position: relative }
+  .highlight-tools { position: absolute; top: 6px; right: 9px }
+  .highlight-tools button { height: 28px }
+  .file { padding-inline: 53px }
+}
 .keep-label { display: inline-flex; cursor: pointer; align-items: center; gap: 7px; font-size: 13px; color: #5a706c; white-space: nowrap }
 .keep-label input { accent-color: var(--accent); width: 15px; height: 15px; cursor: pointer; margin: 0 }
 .keep-label input:focus-visible, #mark-name:focus { outline: 2px solid #47ab90; outline-offset: 1px }
@@ -442,4 +470,65 @@ button.lemma-pair[aria-pressed="true"] { color: white; background: var(--accent)
   .controls .divider { display: none }
   .page-number { gap: 3px }
   .controls .icon { width: 25px }
+}
+
+/* Book and chapter pickers are shared by the reader and the vocabulary table. */
+.source-filters { display: grid; gap: 8px; grid-template-columns: minmax(0,1fr) minmax(0,1fr); min-width: 0 }
+.notes-top .source-filters { margin-top: 10px }
+.source-filters select {
+  width: 100%; min-width: 0; height: 34px; padding: 0 6px; text-overflow: ellipsis;
+  border: 1px solid #dce6e3; border-radius: 7px; background: white; color: #3c5851; font-size: 13px; cursor: pointer
+}
+.source-filters select:disabled { color: #899793; cursor: default; background: #f8faf9 }
+.source-filters select:enabled:focus { border-color: #69b59e; box-shadow: 0 0 0 3px #0c866516 }
+.source-filters select:has(option:checked:not([value=""])) { color: var(--deep); background: #f0faf5; border-color: #a7d6c4 }
+.origin { text-align: left; white-space: normal; overflow-wrap: anywhere; line-height: 1.6 }
+
+/* Keep search controls outside the document, even on narrow screens. */
+#reader { container: reader / inline-size; --find-height: 52px }
+#find-toggle span { display: none }
+@container reader (min-width: 1000px) {
+  #find-toggle { width: auto; gap: 6px; padding-inline: 7px; font-size: 13px }
+  #find-toggle span { display: inline }
+}
+#find-toggle[aria-expanded=true], #find-count[aria-expanded=true] { color: var(--deep); background: var(--tint) }
+#pdf-find {
+  position: relative; background: #fff; border-bottom: 1px solid #dfe7e4;
+  display: flex; gap: 14px; align-items: center; padding: 7px 56px 7px 20px; height: var(--find-height); flex: none
+}
+#pdf-find:not([hidden]) ~ #notice { top: calc(var(--bar) + var(--find-height)) }
+.find-line { display: flex; align-items: center; min-width: 0; gap: 4px; flex: 1 }
+.find-line .search { flex: 1; min-width: 0; max-width: 410px }
+.find-line .search input { height: 34px }
+#find-count { padding: 6px 7px; gap: 4px; font-size: 13px; font-variant-numeric: tabular-nums }
+#find-count:enabled { color: var(--deep) }
+#find-count:hover:enabled { background: var(--tint) }
+#find-count svg { width: 14px }
+#find-prev svg,#find-next svg { transform: rotate(90deg) }
+#find-close { position: absolute; right: 12px }
+#find-status { color: var(--sub); font-size: 12px; max-width: 28%; text-overflow: ellipsis; overflow: hidden; white-space: nowrap }
+#find-status:empty { display: none }
+#find-results {
+  position: absolute; z-index: 3; top: calc(100% - 2px); left: 12px; width: min(500px,calc(100% - 24px));
+  max-height: min(52dvh,470px); padding: 7px; border-radius: 12px
+}
+#find-results button { padding: 9px 10px; gap: 14px; width: 100%; justify-content: flex-start; align-items: baseline; text-align: left; font-size: 13px }
+#find-results button:hover { background: #f3f7f6 }
+#find-results button[aria-current=true] { background: var(--tint) }
+#find-results small { color: var(--deep); font-size: 12px; font-weight: 600 }
+#find-results span { white-space: normal; overflow-wrap: anywhere; font-weight: 400 }
+#find-results mark { background: #ffdf89; color: #613b06; border-radius: 2px }
+@container reader (max-width: 690px) {
+  #pdf-find { --find-height: 72px; flex-wrap: wrap; gap: 3px 14px; padding: 6px 10px }
+  #pdf-find:not([hidden]) ~ #notice { top: calc(var(--bar) + 72px) }
+  .find-line { flex: 0 0 100%; gap: 1px }
+  .find-line .search { max-width: none; padding-inline: 8px; gap: 4px }
+  .find-line .icon { width: 28px }
+  #find-close { position: static }
+  #find-status { max-width: calc(100% - 110px) }
+  #find-count { font-size: 12px; padding-inline: 4px }
+  #pdf-find .keep-label { font-size: 12px }
+}
+@media (max-width:630px) {
+  #find-toggle { position: absolute; top: 5px; left: 9px; width: 30px; height: 30px }
 }

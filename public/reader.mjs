@@ -1,39 +1,24 @@
-import {getDocument, GlobalWorkerOptions, TextLayer} from './vendor/pdfjs/build/pdf.min.mjs';
+import {pdfTask,TextLayer,sampleName,readChapters,resolveDestination} from './pdf-document.mjs';
 import {tidyText, sentenceAt} from './core.mjs';
 import {prefs, getPosition, resumePosition, fingerprint} from './reading-store.mjs';
+import {createHighlights} from './highlights.mjs';
+import {pageText} from './pdf-text.mjs';
+import {createPdfFind} from './pdf-find.mjs';
+import {chapterAt,destinationPoint} from './chapters.mjs';
 
-const vendor = new URL('./vendor/pdfjs/', import.meta.url).href;
-GlobalWorkerOptions.workerSrc = vendor + 'build/pdf.worker.min.mjs';
 const $ = id => document.getElementById(id);
 const view = $('viewport');
-const sampleName = 'The Language of Trees.pdf';
 
 // Build offsets for the actual text runs. Searching the string for a word would
 // return the wrong sentence when the selected word occurs multiple times.
 function textMap(items, spans) {
-  const offsets = new Map();
-  let text = '', last;
-  items.forEach((item, i) => {
-    if (last) {
-      const size = Math.max(1, last.height, item.height);
-      const dy = Math.abs(item.transform[5] - last.transform[5]);
-      const gap = item.transform[4] - (last.transform[4] + last.width);
-      if (last.hasEOL || dy > size * .65) {
-        const block = dy > size * 2 || (item.height && last.height &&
-          Math.abs(last.height - item.height) > size * .22);
-        text += block ? '\n\n' : '\n';
-      } else if (gap > size * .16 && !text.endsWith(' ') && !item.str.startsWith(' ')) text += ' ';
-    }
-    offsets.set(spans[i], text.length);
-    text += item.str;
-    last = item;
-  });
-  return (range) => {
-    function index(node, offset) {
-      const span = node.nodeType === Node.TEXT_NODE ? node.parentNode : node;
-      if (!offsets.has(span)) return null;
-      return offsets.get(span) + (node === span && offset ? span.textContent.length : offset);
-    }
+  const {text,offsets} = pageText(items,spans);
+  function index(node, offset) {
+    const span = node.nodeType === Node.TEXT_NODE ? node.parentNode : node;
+    if (!offsets.has(span)) return null;
+    return offsets.get(span) + (node === span && offset ? span.textContent.length : offset);
+  }
+  function select(range) {
     let start = index(range.startContainer, range.startOffset);
     let end = index(range.endContainer, range.endOffset);
     if (start == null || end == null) {
@@ -44,8 +29,9 @@ function textMap(items, spans) {
     while (start < end && /\s/.test(text[start])) ++start;
     while (end > start && /\s/.test(text[end - 1])) --end;
     const word = tidyText(text.slice(start, end));
-    return {word, sentence: word ? sentenceAt(text, start, end) : ''};
-  };
+    return {word, sentence: word ? sentenceAt(text, start, end) : '',anchor:{start,end,quote:word}};
+  }
+  return {select,index,offsets,text};
 }
 
 export function createReader({onSelect, onChange, onRelayout, toast}) {
@@ -53,15 +39,18 @@ export function createReader({onSelect, onChange, onRelayout, toast}) {
   let incoming = 0, activeTask, loadingTask, delayed, pendingSelection, resizing;
   let slots = [], frame = 0, workers = 0, padding = 0, fitArea = {};
   const paper = $('paper');
+  const highlights = createHighlights();
+  const find = createPdfFind({total:() => pdf?.numPages || 0,readText,center,toast,
+    goTo:n => goTo(n,null,true)});
   const resident = new Set();
   let isSample = false, jump = null;
-  let documentId, lifetime, lastCursor, storageWarning = false;
+  let documentId, lifetime, lastCursor, chapters, storageWarning = false;
   history.scrollRestoration = 'manual';
   const defaultScale = 96 / 72;
   const levels = [25,33,50,67,75,80,90,100,110,125,150,175,200,250,300,350,400];
   function controls() {
     const pending = !pdf || !!loadingTask;
-    $('bookmarks').disabled = pending;
+    $('bookmarks').disabled = $('find-toggle').disabled = pending;
     $('prev').disabled = pending || page <= 1;
     $('next').disabled = pending || page >= pdf?.numPages;
     $('page').disabled = $('zoom').disabled = $('fit').disabled = pending;
@@ -92,13 +81,14 @@ export function createReader({onSelect, onChange, onRelayout, toast}) {
       $('loading').hidden = true;
     }
   }
-  async function open(file, {copy = false, cachedId = ''} = {}) {
+  async function open(file, {copy = false, cachedId = '', expectedId = ''} = {}) {
     if (file && !/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') {
       return toast('请选择 PDF 文件。', true);
     }
     flushPosition();
     const request = ++incoming;
     onChange();
+    find.reset();
     loadingTask?.destroy().catch(() => {});
     loadingTask = {destroy: async () => {}};
     controls();
@@ -113,13 +103,14 @@ export function createReader({onSelect, onChange, onRelayout, toast}) {
       // only when the user has enabled browser copies for a new local document.
       const id = !file ? 'sample' : cachedId || await fingerprint(data);
       if (request !== incoming) return;
+      if (expectedId && expectedId !== id) {
+        loadingTask = null;
+        controls();
+        return {mismatch:true};
+      }
       const blob = file && copy ? new Blob([data], {type:'application/pdf'}) : null;
       const saved = resumePosition(id);
-      task = loadingTask = getDocument({
-        data, cMapUrl: vendor + 'cmaps/', cMapPacked: true, wasmUrl: vendor + 'wasm/',
-        iccUrl: vendor + 'iccs/', standardFontDataUrl: vendor + 'standard_fonts/',
-        useWorkerFetch: true, useSystemFonts: false, enableXfa: false, isEvalSupported: false
-      });
+      task = loadingTask = pdfTask(data);
       task.onPassword = (update, reason) => {
         if (request !== incoming) return;
         const password = window.prompt(reason === 2 ? '密码错误，请重新输入 PDF 密码' : '请输入 PDF 打开密码');
@@ -145,6 +136,7 @@ export function createReader({onSelect, onChange, onRelayout, toast}) {
       activeTask?.destroy().catch(() => {});
       activeTask = task;
       pdf = doc;
+      chapters = null;
       loadingTask = null;
       filename = file?.name || sampleName;
       isSample = !file;
@@ -237,6 +229,7 @@ export function createReader({onSelect, onChange, onRelayout, toast}) {
     if (!pdf) return;
     // Rebuilding the text layer invalidates its Range, not the user's draft.
     onRelayout?.();
+    const located = keepPosition && jump && Math.abs(view.scrollTop - jump.top) <= .5 ? jump.slot.index+1 : 0;
     jump = null;
     const css = getComputedStyle(paper);
     padding = parseFloat(css.paddingTop);
@@ -252,6 +245,7 @@ export function createReader({onSelect, onChange, onRelayout, toast}) {
     view.scrollTop = keepPosition && anchor ? ref.element.offsetTop + ref.element.offsetHeight * fraction - anchor : 0;
     view.scrollLeft = (keepPosition ? x : .5) * view.scrollWidth - width / 2;
     if (point) align(slots[point.page - 1], point);
+    if (located) find.recenter(located);
     updateVisible();
     controls();
   }
@@ -260,12 +254,24 @@ export function createReader({onSelect, onChange, onRelayout, toast}) {
     slot.work = null;
     work?.paint?.cancel();
     work?.layer?.cancel();
+    if (slot.map) highlights.remove(slot.map);
+    find.remove(slot.index + 1);
     slot.map = null;
     const canvas = slot.element.querySelector('canvas');
     if (canvas) canvas.width = canvas.height = 0;
     slot.element.replaceChildren();
     delete slot.element.dataset.rendered;
     resident.delete(slot);
+  }
+  async function readText(n) {
+    const doc = pdf, slot = slots[n-1];
+    const sheet = await doc.getPage(n);
+    try {
+      const content = await sheet.getTextContent();
+      return pageText(content.items.filter(item => typeof item.str === 'string')).text;
+    } finally {
+      if (doc === pdf && !slot.work) sheet.cleanup();
+    }
   }
   function schedule() {
     if (!frame) frame = requestAnimationFrame(() => { frame = 0; updateVisible(); });
@@ -349,6 +355,7 @@ export function createReader({onSelect, onChange, onRelayout, toast}) {
           slot.map = textMap(items, work.layer.textDivs);
           work.layer = null;
           element.append(layer);
+          highlights.add(slot.map);
         } catch {
           if (!alive()) return;
           slot.notice = '本页文字层无法读取，可手动添加生词或先做 OCR。';
@@ -366,6 +373,7 @@ export function createReader({onSelect, onChange, onRelayout, toast}) {
       }
     } finally {
       workers--;
+      if (alive()) find.add(slot.index + 1,slot.map);
       schedule();
     }
   }
@@ -378,11 +386,19 @@ export function createReader({onSelect, onChange, onRelayout, toast}) {
     // Several end pages can share one scroll position when zoomed out.
     jump = {slot, point, top: view.scrollTop};
   }
-  function goTo(n, point = null) {
+  function center(n,box) {
+    const slot = slots[n-1], rect = slot.element.getBoundingClientRect();
+    const offset = Math.max(0,(box.top + box.height/2 - rect.top - view.clientHeight*.4 + padding) / rect.height);
+    const x = rect.width <= view.clientWidth ? .5 : (box.left + box.width/2 - rect.left) / rect.width;
+    align(slot,{page:n,offset,x});
+    schedule();
+  }
+  function goTo(n, point = null, locating = false) {
     if (!pdf || loadingTask || !Number.isInteger(n) || n < 1 || n > pdf.numPages) {
       $('page').value = page;
       return;
     }
+    if (!locating) find.cancelJump();
     onChange();
     if (point?.mode && zoomMode(point.mode) !== mode) {
       mode = zoomMode(point.mode);
@@ -392,29 +408,23 @@ export function createReader({onSelect, onChange, onRelayout, toast}) {
       updateVisible();
     }
   }
-  async function resolveDestination(dest) {
+  function outlineIndex() {
     const doc = pdf;
-    if (typeof dest === 'string') dest = await doc.getDestination(dest);
-    if (!Array.isArray(dest) || dest[0] == null) throw Error('无效目标');
-    const ref = dest[0];
-    const n = 1 + (Number.isInteger(ref) ? ref : await doc.getPageIndex(ref));
-    if (!Number.isInteger(n) || n < 1 || n > doc.numPages) throw Error('未知页码');
-    return {dest, n};
+    return chapters ||= readChapters(doc,() => doc === pdf);
+  }
+  async function chapter(n,offset = 0) {
+    const doc = pdf;
+    if (!doc || !Number.isInteger(n) || n < 1 || n > doc.numPages) return '';
+    const index = await outlineIndex();
+    if (!index.length || doc !== pdf) return '';
+    return chapterAt(index,n,offset,await doc.getPage(n));
   }
   async function followDestination({dest, n}) {
     const doc = pdf;
     const sheet = await doc.getPage(n);
     if (doc !== pdf || loadingTask) return;
-    const viewport = sheet.getViewport({scale: 1});
-    const style = dest[1]?.name;
-    // PDF destinations use bottom-left coordinates. Keep the reader's own zoom.
-    const top = style === 'XYZ' ? dest[3] : style === 'FitR' ? dest[5]
-      : style === 'FitH' || style === 'FitBH' ? dest[2] : null;
-    const left = style === 'XYZ' || style === 'FitR' || style === 'FitV' || style === 'FitBV' ? dest[2] : null;
-    const [x,y] = viewport.convertToViewportPoint(Number.isFinite(left) ? left : sheet.view[0],
-      Number.isFinite(top) ? top : sheet.view[3]);
-    const offset = Number.isFinite(top) ? Math.max(0, Math.min(.99, y / viewport.height)) : 0;
-    const center = Number.isFinite(left) ? Math.min(1, Math.max(0, x / viewport.width +
+    const {left,offset} = destinationPoint(sheet,dest);
+    const center = Number.isFinite(left) ? Math.min(1, Math.max(0, left +
       (view.clientWidth / 2 - padding) / slots[n-1].element.offsetWidth)) : .5;
     goTo(n, {page:n, offset, x:center});
   }
@@ -443,7 +453,7 @@ export function createReader({onSelect, onChange, onRelayout, toast}) {
   document.addEventListener('keydown', e => {
     if (document.querySelector('dialog[open]') || !$('card').hidden || document.body.classList.contains('drawer')) return;
     if (e.key === 'Escape') focusMode(false);
-    if (e.target.matches('input, textarea, select') || e.ctrlKey || e.altKey || e.shiftKey || loadingTask) return;
+    if (e.target.matches('input, textarea, select') || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || loadingTask) return;
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
       e.preventDefault();
       goTo(page + (e.key === 'ArrowLeft' ? -1 : 1));
@@ -453,7 +463,11 @@ export function createReader({onSelect, onChange, onRelayout, toast}) {
   new ResizeObserver(() => {
     const needsResize = lastWidth !== view.clientWidth || (mode === 'whole' && lastHeight !== view.clientHeight);
     lastWidth = view.clientWidth; lastHeight = view.clientHeight;
-    if (!needsResize || typeof mode === 'number') return;
+    if (!needsResize) return;
+    if (typeof mode === 'number') {
+      if (jump && Math.abs(view.scrollTop - jump.top) <= .5) find.recenter(jump.slot.index+1);
+      return;
+    }
     clearTimeout(resizing);
     resizing = setTimeout(() => layout(true), 120);
   }).observe(view);
@@ -469,15 +483,22 @@ export function createReader({onSelect, onChange, onRelayout, toast}) {
     const slot = slots[Number(first?.dataset.page) - 1];
     if (!slot?.map || !last) return;
     let selected;
-    if (first === last) selected = slot.map(range);
+    if (first === last) selected = slot.map.select(range);
     else {
       const content = range.cloneContents();
       content.querySelectorAll('br').forEach(n => n.replaceWith('\n'));
       const word = tidyText([...content.querySelectorAll('.textLayer')].map(layer => layer.textContent).join('\n'));
       selected = {word, sentence: word};
+      const endPage = Number(last.dataset.page);
+      const start = slot.map.index(range.startContainer,range.startOffset);
+      const end = slots[endPage-1].map?.index(range.endContainer,range.endOffset);
+      if (start != null && end != null) selected.anchor = {start,end,endPage};
     }
     if (!selected.word) return;
-    onSelect({...selected, filename, page: slot.index + 1}, range);
+    const rect = first.getBoundingClientRect();
+    const line = range.getClientRects()[0] || range.getBoundingClientRect();
+    const offset = (line.bottom - rect.top) / rect.height;
+    onSelect({...selected, filename, page: slot.index + 1, bookId: documentId,offset}, range);
   }
   let pressed = false;
   view.addEventListener('pointerdown', () => { pressed = true; clearTimeout(pendingSelection); });
@@ -494,7 +515,11 @@ export function createReader({onSelect, onChange, onRelayout, toast}) {
     pendingSelection = setTimeout(checkSelection, 280);
   });
   return {
-    open, goTo, position, resolveDestination, followDestination,
+    open, goTo, position, followDestination, chapter, checkSelection, outlineIndex,
+    resolveDestination:dest => resolveDestination(pdf,dest),
+    showSource:find.source, findText:find.open,
+    get loading() { return !!loadingTask; },
+    updateHighlights: highlights.update,
     outline: () => pdf?.getOutline(),
     trackPosition(id,version) {
       if (documentId !== id) return;

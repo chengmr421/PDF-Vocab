@@ -55,11 +55,39 @@
           <button class="icon" id="plus" aria-label="放大" title="放大" disabled><svg><use href="./assets/icons.svg#plus"/></svg></button>
         </div>
         <div class="view-options">
+          <button id="find-toggle" class="icon" title="PDF 全文搜索（Ctrl+F）" aria-label="PDF 全文搜索" aria-controls="pdf-find" aria-expanded="false" aria-keyshortcuts="Control+f Meta+f" disabled><svg><use href="./assets/icons.svg#search"/></svg><span>全文搜索</span></button>
+          <div class="highlight-tools">
+            <button id="toggle-highlights" aria-label="生词高亮" aria-pressed="true" title="关闭生词高亮"><svg><use href="./assets/icons.svg#marker"/></svg><span>生词高亮</span></button>
+            <button id="highlight-menu" title="高亮设置" aria-label="高亮设置" aria-expanded="false" aria-controls="highlight-options"><svg><use href="./assets/icons.svg#down"/></svg></button>
+          </div>
           <button id="bookmarks" title="目录与书签" aria-label="目录与书签" aria-controls="marks-panel" aria-expanded="false" disabled><svg><use href="./assets/icons.svg#outline"/></svg><span>目录与书签</span></button>
           <button class="icon" id="fit" aria-label="适合宽度" title="适合宽度" disabled><svg><use href="./assets/icons.svg#fit"/></svg></button>
           <button class="icon" id="focus" aria-label="专注阅读" title="专注阅读" aria-pressed="false"><svg><use href="./assets/icons.svg#expand"/></svg></button>
         </div>
       </div>
+      <section id="pdf-find" role="search" aria-label="PDF 全文搜索" hidden>
+        <div class="find-line">
+          <label class="search"><svg aria-hidden="true"><use href="./assets/icons.svg#search"/></svg>
+            <input type="search" id="pdf-query" aria-label="搜索 PDF 全文" placeholder="搜索 PDF 全文" autocomplete="off" spellcheck="false">
+          </label>
+          <button id="find-count" title="查看所有匹配位置" aria-label="查看所有匹配位置" aria-expanded="false" aria-controls="find-results" disabled><span>0 处</span><svg><use href="./assets/icons.svg#down"/></svg></button>
+          <button id="find-prev" class="icon" title="上一个（Shift+Enter）" aria-label="上一个匹配" disabled><svg><use href="./assets/icons.svg#prev"/></svg></button>
+          <button id="find-next" class="icon" title="下一个（Enter）" aria-label="下一个匹配" disabled><svg><use href="./assets/icons.svg#next"/></svg></button>
+          <button id="find-close" class="icon" title="关闭全文搜索（Esc）" aria-label="关闭全文搜索"><svg><use href="./assets/icons.svg#close"/></svg></button>
+        </div>
+        <label class="keep-label"><input type="checkbox" autocomplete="off" id="find-whole" checked>全词匹配</label>
+        <span id="find-status" role="status"></span>
+        <div class="sheet jump-list" id="find-results" aria-label="全文搜索结果" hidden></div>
+      </section>
+      <section class="sheet" id="highlight-options" aria-label="生词高亮设置" hidden>
+        <h3>生词高亮</h3>
+        <div class="highlight-legend">
+          <span><i></i>学习中</span><span><i></i>需巩固</span><span><i></i>已掌握</span>
+        </div>
+        <label class="keep-label"><input id="highlight-mastered" type="checkbox" autocomplete="off" checked>显示已掌握的单词</label>
+        <label class="keep-label"><input id="highlight-forms" type="checkbox" autocomplete="off" checked>匹配词典中的变形</label>
+        <p id="form-unavailable" hidden>词形索引不可用，仅匹配收藏的拼写。</p>
+      </section>
       <section id="marks-panel" class="sheet" aria-label="目录与书签" hidden>
         <div class="mark-tabs">
           <button id="tab-outline" aria-pressed="true">PDF 目录</button>
@@ -97,6 +125,10 @@
         <label class="search"><svg><use href="./assets/icons.svg#search"/></svg>
           <input type="search" aria-label="搜索生词本" id="search" spellcheck="false" placeholder="搜索单词或释义" autocomplete="off">
         </label>
+        <div class="source-filters" hidden>
+          <select id="book-filter" aria-label="按书籍筛选" autocomplete="off"></select>
+          <select id="chapter-filter" aria-label="按章节筛选" autocomplete="off"></select>
+        </div>
       </div>
       <div id="list">
         <div class="empty" id="empty">
@@ -104,10 +136,11 @@
           <h3>还没有收藏的生词</h3>
           <p>在 PDF 中选中单词或短语<br>点击「加入生词本」即可收藏</p>
         </div>
-        <div id="no-results" class="empty" hidden><h3>没有找到匹配的生词</h3><button class="text-btn" id="reset-search">清除搜索</button></div>
+        <div id="no-results" class="empty" hidden><h3>没有找到匹配的生词</h3><button class="text-btn" id="reset-search">清除搜索和筛选</button></div>
         <div id="entries"></div>
       </div>
       <footer>
+        <a id="today-review" href="./vocab.html#review" target="_blank" rel="opener" hidden><svg aria-hidden="true"><use href="./assets/icons.svg#review"/></svg>今日复习<span id="today-count"></span><svg aria-hidden="true"><use href="./assets/icons.svg#next"/></svg></a>
         <div class="notes-actions">
           <a class="primary" id="all-words" href="./vocab.html" target="_blank" rel="opener" title="在新标签页打开生词本">全部生词<svg aria-hidden="true"><use href="./assets/icons.svg#open-tab"/></svg></a>
           <button class="secondary" id="export" disabled><svg><use href="./assets/icons.svg#download"/></svg>导出 CSV</button>
@@ -132,6 +165,7 @@
   <section id="card" class="sheet" role="dialog" aria-labelledby="card-heading" hidden>
     <div class="sheet-heading">
       <h2 id="card-heading">划词查询</h2>
+      <span id="card-keys" hidden><kbd>↑</kbd><kbd>↓</kbd> 切换义项　<kbd>Ctrl</kbd> + <kbd>Enter</kbd> 收藏</span>
       <button class="icon" id="dismiss" title="关闭" aria-label="关闭查词卡片"><svg><use href="./assets/icons.svg#close"/></svg></button>
     </div>
     <form id="word-form" autocomplete="off" spellcheck="false">
@@ -170,7 +204,10 @@
           <label>PDF 文件名<input id="source-file" placeholder="选填"></label>
           <label>页码<input id="source-page" type="number" min="1" step="1" placeholder="选填"></label>
         </div>
-        <div id="source-note"></div>
+        <div class="source-meta">
+          <div id="source-note"></div>
+          <label>章节<input id="source-chapter" placeholder="选填，可自定义"></label>
+        </div>
         <div id="form-error" class="error" role="alert"></div>
       </div>
       <div class="form-actions">
@@ -179,7 +216,7 @@
           <button type="button" class="text-btn" id="reload-record">放弃草稿，载入最新版本</button>
           <button type="button" class="text-btn" id="keep-draft">转为新增，保留草稿</button>
         </div>
-        <button type="submit" class="primary" id="save"><svg><use href="./assets/icons.svg#plus"/></svg><span>加入生词本</span></button>
+        <button type="submit" class="primary" id="save" aria-keyshortcuts="Control+Enter Meta+Enter"><svg><use href="./assets/icons.svg#plus"/></svg><span>加入生词本</span></button>
       </div>
     </form>
   </section>
@@ -223,16 +260,21 @@
     <div class="dialog-content">
       <h3>阅读 PDF</h3>
       <p>点击「打开 PDF」或把文件拖入窗口。向下滚动即可连续阅读。工具栏显示当前页，可用 ← / → 定位相邻页，或输入页码按回车跳转。点击缩放比例可切换显示方式。按 Esc 退出专注阅读。</p>
+      <p>按 Ctrl+F 或点击阅读工具栏的放大镜搜索整本 PDF。刚划完词时按 Ctrl+F 可直接查找选文。点击匹配计数可查看各页上下文。按 Enter 跳到下一处，Shift+Enter 回到上一处。取消「全词匹配」可搜索单词的一部分。没有文字层的扫描页需要先做 OCR。</p>
       <h3>继续阅读与书签</h3>
       <p>重新启动时自动打开上次的 PDF，恢复页内位置和缩放。点击「最近阅读」切换文档、移除记录或调整保存方式。点击「目录与书签」会先显示 PDF 目录和对应页码。选择章节可跳转，切换到「我的书签」可保存当前阅读位置。</p>
       <h3>查词与收藏</h3>
+      <p>划词后用 ↑ / ↓ 切换义项，按 1–9 直选，0 选全部短译。按 Ctrl+Enter 收藏，Esc 取消。编辑文字时保留方向键和数字的正常用途。</p>
+      <p>章节按 PDF 目录自动填写，也可以自行修改。在生词本或「全部生词」中先选书籍，再选章节。点击来源可打开对应 PDF，高亮原句和所选词。按 Esc 清除定位。找不到副本时请重新选择原文件。</p>
       <p>双击单词或拖选短语即可查词。查询框保留所选拼写，释义上方显示原形。比如选中 excused，新收藏和 CSV 会保存 excuse，PDF 原句仍保留 excused。一个词形可能对应多个原形，如 leaves 可选 leaf 或 leave。请按原句切换，并核对保存按钮上的单词。没有识别出原形时，按输入的拼写保存。</p>
-      <p>自定义释义优先显示。内置词典先查 Open Dictionary 的原词和原形，找不到释义时再用 ECDICT。划词默认选中「收藏全部释义」，按词性合并中文短译，包括生僻义。点选单条或手动编辑后，点击「加入生词本」才会保存。详细解释和双语例句仅供查阅。点击已收藏的单词可再次查词和编辑。扫描页需要先做 OCR，也可以手动添加。</p>
+      <p>自定义释义优先显示。内置词典先查 Open Dictionary 的原词和原形，找不到释义时再用 ECDICT。划词默认选中「收藏全部释义」，按词性合并中文短译，包括生僻义。点选单条或手动编辑后，点击「加入生词本」或按 Ctrl+Enter 保存。详细解释和双语例句仅供查阅。点击已收藏的单词可再次查词和编辑。扫描页需要先做 OCR，也可以手动添加。</p>
       <h3>复习生词</h3>
+      <p>打开侧栏底部的「今日复习」或「全部生词」里的「智能复习」。可按 PDF 和章节筛选，选择英译中、中译英、拼写测试或原句填空。没有可用原句时会改为拼写。核对答案后按 1–4 或点击按钮评分，每题都会保存。想随时加练，可选择不改动计划的「自由练习」。</p>
+      <p>阅读工具栏的荧光笔可一键开关生词高亮。黄色表示学习中，橙色表示需要巩固，绿色表示已掌握。点击旁边的箭头可以隐藏已掌握的词，或关闭词典变形匹配。高亮不修改原 PDF。</p>
       <p>点击右上角的「隐藏生词本」可扩大 PDF 阅读区，点击同一位置的「显示生词本」可恢复侧栏。窄窗口下点击右上角的书签图标打开生词本。</p>
       <p>点击生词本底部的「全部生词」，可在新标签页查看所有收藏。两处生词列表都会显示词典收录的音标。点击「全部生词」中的单词，可查看全部释义。点击「隐藏中文释义」后，点击任一行的「查看释义」就能单独核对这个词。点击「显示中文释义」可恢复全部释义。</p>
       <h3>本地保存</h3>
-      <p>默认在本机浏览器保存 PDF 副本。打开文件前取消勾选可改为关联原文件，浏览器可能需要重新授权。PDF 及书签不会上传。生词和自定义词库保存在当前浏览器的 IndexedDB 中。清除站点数据或关闭无痕窗口可能丢失记录，请定期导出 CSV。</p>
+      <p>默认在本机浏览器保存 PDF 副本。打开文件前取消勾选可改为关联原文件，浏览器可能需要重新授权。PDF 及书签不会上传。生词、复习进度和自定义词库保存在当前浏览器的 IndexedDB 中。清除站点数据或关闭无痕窗口可能丢失记录，请定期导出生词。CSV 不含复习进度。</p>
       <button class="secondary" id="open-sample">打开示例 PDF</button>
     </div>
   </dialog>

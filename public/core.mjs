@@ -128,7 +128,7 @@ export function recordsCsv(records) {
   return '\ufeff' + rows.map(row => row.map(quote).join(',')).join('\r\n') + '\r\n';
 }
 
-export function sentenceAt(text, start, end) {
+export function sentenceBounds(text, start, end) {
   // Limit segmentation work on large pages. Never cross a paragraph or title boundary.
   const before = text.slice(Math.max(0, start - 1600), start).split('\n\n').at(-1);
   const after = text.slice(end, end + 1600).split('\n\n')[0];
@@ -139,5 +139,16 @@ export function sentenceAt(text, start, end) {
   const sentences = new Intl.Segmenter('en', {granularity: 'sentence'}).segment(context.replace(/\n/g, ' '));
   const first = sentences.containing(offset);
   const last = sentences.containing(Math.max(offset, right - 1));
-  return tidyText(first && last ? context.slice(first.index, last.index + last.segment.length) : part);
+  if (first && last) {
+    const base = start - offset;
+    start = base + first.index;
+    end = base + last.index + last.segment.length;
+  }
+  while (start < end && /\s/.test(text[start])) ++start;
+  while (end > start && /\s/.test(text[end - 1])) --end;
+  return {start,end};
+}
+export function sentenceAt(text, start, end) {
+  const bounds = sentenceBounds(text,start,end);
+  return tidyText(text.slice(bounds.start,bounds.end));
 }

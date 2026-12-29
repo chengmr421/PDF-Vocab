@@ -7,6 +7,7 @@
   <link rel="icon" href="./assets/mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./style.css">
   <link rel="stylesheet" href="./vocab.css">
+  <link rel="stylesheet" href="./review.css">
   <script type="module" src="./vocab.mjs"></script>
 </head>
 <body>
@@ -22,6 +23,7 @@
       <button id="toggle-definitions" class="secondary" aria-controls="word-rows">
         <svg aria-hidden="true"><use href="./assets/icons.svg#eye-off"/></svg><span>隐藏中文释义</span>
       </button>
+      <button id="open-review" class="primary" aria-haspopup="dialog" disabled><svg aria-hidden="true"><use href="./assets/icons.svg#review"/></svg>智能复习<span id="review-count"></span></button>
     </div>
     <section class="word-panel" aria-label="生词列表">
       <div class="filters">
@@ -29,6 +31,10 @@
           <svg aria-hidden="true"><use href="./assets/icons.svg#search"/></svg>
           <input type="search" id="find-word" aria-label="搜索生词" placeholder="搜索单词、短语或释义" spellcheck="false" autocomplete="off">
         </label>
+        <div class="source-filters" hidden>
+          <select id="book-filter" aria-label="按书籍筛选" autocomplete="off"></select>
+          <select id="chapter-filter" aria-label="按章节筛选" autocomplete="off"></select>
+        </div>
         <span id="matches" role="status" hidden></span>
         <label class="order">
           <svg aria-hidden="true"><use href="./assets/icons.svg#order"/></svg>
@@ -52,12 +58,81 @@
           <img src="./assets/empty.svg" width="174" height="126" alt="">
           <h2>正在读取生词…</h2>
           <p></p>
-          <button id="reset-filter" class="text-btn" hidden>清除搜索</button>
+          <button id="reset-filter" class="text-btn" hidden>清除搜索和筛选</button>
         </div>
       </div>
     </section>
     <p class="storage-hint"><svg aria-hidden="true"><use href="./assets/icons.svg#shield"/></svg>与阅读页共用当前浏览器中的生词本</p>
   </main>
+  <dialog class="sheet" id="review" aria-labelledby="review-title">
+    <div class="sheet-heading">
+      <h2 id="review-title"><svg aria-hidden="true"><use href="./assets/icons.svg#review"/></svg>智能复习</h2>
+      <button id="change-review" class="text-btn" hidden>调整练习</button>
+      <button class="icon" id="close-review" aria-label="关闭智能复习"><svg aria-hidden="true"><use href="./assets/icons.svg#close"/></svg></button>
+    </div>
+    <div id="review-body">
+      <section id="review-setup">
+        <div class="review-plan" role="group" aria-label="复习计划">
+          <button id="scheduled" aria-pressed="true">今日待复习 <span id="scheduled-count"></span></button>
+          <button id="practice" aria-pressed="false">自由练习</button>
+        </div>
+        <p id="plan-note" role="status"></p>
+        <div class="review-filters">
+          <label>来源<select id="review-source" autocomplete="off"></select></label>
+          <label>章节<select id="review-chapter" autocomplete="off"></select></label>
+          <label>每轮题数<select id="review-limit" autocomplete="off">
+            <option value="10">10 条</option><option value="20" selected>20 条</option>
+            <option value="50">50 条</option><option value="0">全部</option>
+          </select></label>
+        </div>
+        <fieldset id="review-modes">
+          <legend>练习方式</legend>
+          <label><input type="radio" name="review-mode" value="en" checked><strong>英译中</strong><small>看英文，回想中文释义</small></label>
+          <label><input type="radio" name="review-mode" value="zh"><strong>中译英</strong><small>看释义，回想英文</small></label>
+          <label><input type="radio" name="review-mode" value="spell"><strong>拼写测试</strong><small>根据释义拼写英文</small></label>
+          <label><input type="radio" name="review-mode" value="cloze"><strong>原句填空</strong><small>补全 PDF 中的原句</small></label>
+        </fieldset>
+        <p id="cloze-info" hidden>原句缺失或无法定位单词时，该题会改为拼写测试。</p>
+        <button class="primary" id="begin-review"></button>
+      </section>
+      <section id="review-card" hidden>
+        <div class="review-context"><span id="review-kind"></span><span id="review-position"></span></div>
+        <progress id="review-progress" max="1" value="0" aria-label="本轮进度"></progress>
+        <div class="review-question">
+          <p id="question-label"></p>
+          <h3 id="question" dir="auto" aria-live="polite"></h3>
+          <div id="question-sounds" class="phonetics"></div>
+          <button id="show-hint" class="text-btn" hidden>查看释义提示</button>
+          <p id="meaning-hint" hidden></p>
+          <input id="review-input" aria-label="输入英文答案" lang="en" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="输入英文答案" hidden>
+        </div>
+        <button class="primary" id="reveal-answer">显示答案</button>
+        <section id="review-answer" tabindex="-1" aria-label="参考答案" aria-live="polite" hidden>
+          <p id="review-verdict"></p>
+          <h3 id="answer-word" dir="auto"></h3>
+          <div id="answer-sounds" class="phonetics"></div>
+          <p id="answer-meaning" dir="auto"></p>
+          <p id="answer-sentence" dir="auto"></p>
+          <p id="answer-source" dir="auto"></p>
+        </section>
+        <div id="grading" hidden>
+          <p id="grade-label"></p>
+          <div class="grade-grid" role="group" aria-label="自评掌握程度" id="rates"></div>
+        </div>
+      </section>
+      <section id="review-result" hidden>
+        <svg aria-hidden="true"><use href="./assets/icons.svg#check"/></svg>
+        <h3 id="result-title"></h3>
+        <p id="result-summary"></p>
+        <div class="grade-grid" id="result-grades"></div>
+        <div class="result-actions">
+          <button class="secondary" id="end-review">返回生词本</button>
+          <button class="primary" id="more-review"></button>
+        </div>
+      </section>
+      <p id="review-error" role="alert" hidden></p>
+    </div>
+  </dialog>
   <dialog class="sheet" id="word-detail" aria-labelledby="detail-title detail-term">
     <div class="sheet-heading">
       <h2 id="detail-title">全部释义</h2>
@@ -66,6 +141,8 @@
     <div id="detail-scroll" tabindex="0">
       <h3 id="detail-term" dir="auto"></h3>
       <div class="phonetics" id="detail-phonetics"></div>
+      <p id="detail-review"></p>
+      <div id="detail-original"></div>
       <div id="detail-lemma" class="lemma-row"></div>
       <section id="saved-section">
         <h4>收藏释义</h4>

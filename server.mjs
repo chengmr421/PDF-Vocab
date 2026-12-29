@@ -1,6 +1,8 @@
 import http from 'node:http';
 import { mkdirSync, readFileSync, createReadStream } from 'node:fs';
-import { stat } from 'node:fs/promises';
+import { stat, readFile } from 'node:fs/promises';
+import { gzip, gunzip } from 'node:zlib';
+import { promisify } from 'node:util';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
@@ -64,6 +66,36 @@ function reply(res, code, data) {
   res.end(JSON.stringify(data));
 }
 
+// Reverse the small, installed form index once, without reading definitions
+// or sending any PDF text or saved vocabulary to the server.
+const unzip = promisify(gunzip), zip = promisify(gzip);
+let formData;
+async function collectForms() {
+  const folder = join(files,'dictionary','open','index');
+  const forms = Object.create(null);
+  for (let i = 0; i < 128; i++) {
+    const id = i.toString(16).padStart(2,'0');
+    const bytes = await readFile(join(folder,id + '.json.gz'));
+    const index = JSON.parse(await unzip(bytes));
+    for (const [form, roots] of Object.entries(index)) {
+      for (const root of roots) {
+        if (form !== root) (forms[root] ||= []).push(form);
+      }
+    }
+  }
+  return zip(JSON.stringify(forms));
+}
+
+async function wordForms(res) {
+  // An optional dictionary may not be installed yet. Allow the next page
+  // load to retry after installation. Exact matches work independently.
+  formData ||= collectForms().catch(() => { formData = null; return null; });
+  const data = await formData;
+  if (!data) return reply(res,200,{});
+  res.writeHead(200, {'Content-Type':mime.json,'Content-Encoding':'gzip','Content-Length':data.length});
+  res.end(data);
+}
+
 function localPost(req) {
   return req.method === 'POST' && req.headers.origin === origin &&
     req.headers['content-type']?.split(';')[0] === 'application/json';
@@ -118,10 +150,11 @@ async function serve(req, res) {
     return reply(res, 403, {error: '请使用 ' + origin + '/'});
   }
   const route = req.url.split('?')[0];
-  if (route.startsWith('/api/') && !['/api/status','/api/translate'].includes(route)) return reply(res,404,{});
+  if (route.startsWith('/api/') && !['/api/status','/api/translate','/api/word-forms'].includes(route)) return reply(res,404,{});
   if (route === '/api/translate') return translate(req, res);
   if (!['GET', 'HEAD'].includes(req.method)) return reply(res, 405, {});
   if (route === '/api/status') return reply(res, 200, {online: Boolean(key)});
+  if (route === '/api/word-forms') return wordForms(res);
   const pathname = route === '/' ? '/index.html' : route;
   const type = pathname.split('.').pop();
   // Only serve ordinary paths and known extensions below public/. No file uploads or directory listings.

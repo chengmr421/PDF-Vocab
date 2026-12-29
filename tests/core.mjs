@@ -4,6 +4,45 @@ import {gunzipSync} from 'node:zlib';
 import {readFileSync,existsSync} from 'node:fs';
 import {dictionarySenses, formatSense, formatSenses} from '../public/open-dictionary.mjs';
 import {dictionaryRows, recordsCsv, parseCsv, sentenceAt, tidyText, shardOf, isEnglishSelection, keyOf, wordFilter} from '../public/core.mjs';
+import {findMatches, pageText, sourceMatch} from '../public/pdf-text.mjs';
+import {chapterIndex,chapterAt} from '../public/chapters.mjs';
+
+const sampleText = 'A forest. A forest. Forests? The ﬂow of wa-\nter is slow. Don’t stop.';
+const slices = (query,whole) => findMatches(sampleText,query,whole).map(h=>sampleText.slice(h.start,h.end));
+assert.deepEqual(slices('forest',true),['forest','forest']);
+assert.deepEqual(slices('ＦＯＲＥＳＴ'),['forest','forest','Forest']);
+assert.deepEqual(slices('flow of water',true),['ﬂow of wa-\nter']);
+assert.deepEqual(slices("don't"),['Don’t']);
+assert.deepEqual(slices('.*'),[]);
+assert.deepEqual(slices(' '),[]);
+const source = {word:'forest',sentence:'A forest.',page:1};
+assert.equal(sourceMatch(sampleText,source),null);
+const exact = sourceMatch(sampleText,{...source,anchor:{start:12,end:18,quote:'forest'},sentence:'My notes'});
+assert.equal(exact.start,10);
+assert.equal(sampleText.slice(exact.start,exact.end),'A forest.');
+assert.equal(sourceMatch(sampleText,{...source,anchor:{start:0,end:6,quote:'forest'}}),null);
+assert.equal(sourceMatch(sampleText,{...source,sentence:'Forests?'}).start,20);
+assert.equal(sourceMatch(sampleText,{word:'flow'}).focus.start,sampleText.indexOf('ﬂ'));
+const run = (str,x) => ({str,transform:[1,0,0,1,x,12],height:10,width:str.length*5});
+const runs = [run('for',0),run('est',15),run('path',35)];
+assert.equal(pageText(runs).text,'forest path');
+assert.equal(pageText(runs,[0,1,2]).offsets.get(2),7);
+const sheet = {view:[0,0,500,1000],getViewport:() => ({
+  height:1000,width:500,convertToViewportPoint:(x,y)=>[x,1000-y]
+})};
+const chapters = await chapterIndex([
+  {title:'First',dest:1,items:[{title:'Section A',dest:2},{title:'Section B',dest:3}]},
+  {title:'Last',dest:4},{title:'External'},{title:'Broken',dest:-1}
+],async d => {
+  if (d < 0) throw Error();
+  return {n:d === 4 ? 5 : 1,dest:[0,{name:'XYZ'},0,1000-(d-1)*250]};
+},() => true);
+assert.equal(chapterAt(chapters,1,.1,sheet),'First');
+assert.equal(chapterAt(chapters,1,.3,sheet),'First › Section A');
+assert.equal(chapterAt(chapters,1,.7,sheet),'First › Section B');
+assert.equal(chapterAt(chapters,3,.01,sheet),'First › Section B');
+assert.equal(chapterAt(chapters,5,.95,sheet),'Last');
+console.log('PASS: PDF runs, whole words, wrapped words, ligatures, repeated source sentences and nested same-page chapters');
 
 const searchItems = [{word:'Reader’s ‐ guide',definition:'读者\n指南'}, {word:'Guide',definition:'指引'}];
 const search = wordFilter(searchItems);

@@ -17,6 +17,7 @@ if /I "%~1"=="--install" (
   if errorlevel 1 exit /b 1
 )
 node.exe tests\core.mjs || exit /b 1
+node.exe tests\study.mjs || exit /b 1
 node.exe tests\open-shards.mjs || exit /b 1
 node.exe tests\e2e.cjs || exit /b 1
 node.exe tests\translate.cjs || exit /b 1

@@ -1,5 +1,6 @@
 import {shelf, prefs, getPosition, lifetime, onPositionRemoved} from './reading-store.mjs';
 import {createBookmarks} from './bookmarks.mjs';
+import {sampleName} from './pdf-document.mjs';
 
 const $ = id => document.getElementById(id);
 const kinds = {copy:'浏览器副本', link:'关联原文件', manual:'仅记位置'};
@@ -56,21 +57,24 @@ export function createBooks({reader, ask, toast}) {
     $('file-kind').hidden = !text;
     $('file-kind').textContent = text || '';
   }
-  async function sample(remember = true) {
+  async function sample(remember = true, target) {
     const ticket = ++serial;
     marks.close();
     const result = await reader.open();
     if (!result || ticket !== serial) return;
     badge('');
     if (remember) prefs.set('last',null);
+    if (target) reader.showSource(target);
   }
-  async function display(ticket, file, {handle, existing, copy=false} = {}) {
+  async function display(ticket, file, {handle, existing, copy=false, target} = {}) {
     if (ticket !== serial) return;
     marks.close();
     const fromCache = existing?.kind === 'copy';
-    const result = await reader.open(file,{copy, cachedId:fromCache ? existing.id : ''});
+    const result = await reader.open(file,{copy, cachedId:fromCache ? existing.id : '',expectedId:target?.bookId});
     if (ticket !== serial || !result) return;
+    if (result.mismatch) return promptAgain(target,null,'文件内容与收藏时不同。请选择原来的 PDF，改名不影响识别。',target);
     const {id, blob, filename, total} = result;
+    if (target) reader.showSource(target);
     const kind = fromCache || blob ? 'copy' : handle ? 'link' : 'manual';
     const info = {id, filename, total, kind, size:file.size, opened:Date.now()};
     badge('保存中…');
@@ -97,25 +101,33 @@ export function createBooks({reader, ask, toast}) {
     })();
     await pendingSave;
   }
-  async function choose() {
-    if (copies || !supported) return $('pdf-input').click();
+  let fileTarget;
+  function pickFile(target) {
+    fileTarget = target;
+    $('pdf-input').click();
+  }
+  async function choose(target) {
+    if (copies || !supported) return pickFile(target);
     const ticket = ++serial;
     try {
       const [handle] = await window.showOpenFilePicker({
         multiple:false, types:[{description:'PDF 文档', accept:{'application/pdf':['.pdf']}}]
       });
-      await display(ticket,await handle.getFile(),{handle});
+      await display(ticket,await handle.getFile(),{handle,target});
     } catch (e) {
       if (e.name === 'AbortError' || ticket !== serial) return;
       toast('无法关联原文件，可使用普通文件选择方式。',true);
-      $('pdf-input').click();
+      pickFile(target);
     }
   }
-  $('open').onclick = $('retry').onclick = choose;
+  $('open').onclick = $('retry').onclick = () => choose();
+  $('pdf-input').oncancel = () => { fileTarget = null; };
   $('pdf-input').onchange = e => {
     const file = e.target.files[0];
+    const target = fileTarget;
+    fileTarget = null;
     e.target.value = '';
-    if (file) display(++serial,file,{copy:copies});
+    if (file) display(++serial,file,{copy:copies,target});
   };
   $('open-sample').onclick = () => { $('guide').close(); sample(); };
 
@@ -142,15 +154,16 @@ export function createBooks({reader, ask, toast}) {
     await display(ticket,file,{handle:handle?.kind === 'file' ? handle : null,copy});
   });
 
-  async function promptAgain(meta,handle,message) {
+  async function promptAgain(meta,handle,message,target) {
     if (!reader.current.total) {
       const expected = serial + 1;
       await sample(false);
       if (serial !== expected) return;
     }
     if (recent.open || reconnect.open) return;
-    const pos = getPosition(meta.id);
-    $('resume-file').textContent = meta.filename + (pos ? ' · 第 ' + pos.page + ' 页' : '');
+    const pos = target || getPosition(meta.id);
+    $('resume-heading').textContent = target ? '打开生词原文' : '继续阅读';
+    $('resume-file').textContent = meta.filename + (pos?.page ? ' · 第 ' + pos.page + ' 页' : '');
     $('resume-help').textContent = message;
     $('grant').hidden = !handle;
     $('grant').onclick = async () => {
@@ -162,34 +175,67 @@ export function createBooks({reader, ask, toast}) {
         const file = await handle.getFile();
         if (!reconnect.open) return;
         reconnect.close();
-        await display(++serial,file,{handle,existing:meta});
+        await display(++serial,file,{handle,existing:meta,target});
       } catch {
         $('grant').hidden = true;
         $('resume-help').textContent = '无法读取原文件，可能已移动或删除。请重新选择 PDF。';
       }
     };
-    $('locate').onclick = () => { reconnect.close(); choose(); };
+    $('locate').onclick = () => { reconnect.close(); choose(target); };
     reconnect.showModal();
   }
-  async function restore(meta) {
+  async function restore(meta,target) {
     const ticket = ++serial;
     try {
       const source = await shelf.source(meta.id);
       if (ticket !== serial) return;
       if (meta.kind === 'copy' && source instanceof Blob) {
         const file = new File([source],meta.filename,{type:'application/pdf'});
-        return display(ticket,file,{existing:meta});
+        return display(ticket,file,{existing:meta,target});
       }
       if (meta.kind === 'link' && source?.getFile) {
         const permission = await source.queryPermission({mode:'read'});
         if (ticket !== serial) return;
-        if (permission !== 'granted') return promptAgain(meta,source,'浏览器需要你确认读取原文件。允许后将回到上次的阅读位置。');
-        return display(ticket,await source.getFile(),{handle:source,existing:meta});
+        if (permission !== 'granted') return promptAgain(meta,source,target
+          ? '允许读取原文件后，将定位到收藏的原句。'
+          : '浏览器需要你确认读取原文件。允许后将回到上次的阅读位置。',target);
+        return display(ticket,await source.getFile(),{handle:source,existing:meta,target});
       }
-      return promptAgain(meta,null,'本机只保留了阅读进度和书签。请重新选择同一份 PDF 继续阅读。');
+      return promptAgain(meta,null,'本机只保留了阅读进度和书签。请重新选择同一份 PDF 继续阅读。',target);
     } catch {
-      if (ticket === serial) return promptAgain(meta,null,'无法读取上次的 PDF。原文件可能已移动或删除。请重新选择文件。');
+      if (ticket === serial) return promptAgain(meta,null,'无法读取原 PDF。原文件可能已移动或删除。请重新选择文件。',target);
     }
+  }
+
+  async function follow(item) {
+    if (reader.loading) return toast('PDF 正在打开，请稍后再试。');
+    marks.close();
+    const id = item.bookId;
+    let meta;
+    const previous = serial;
+    await pendingSave;
+    if (previous !== serial) return;
+    const ticket = ++serial;
+    if (id && id === reader.current.id) return reader.showSource(item);
+    if (id === 'sample') return sample(true,item);
+    try {
+      if (id) meta = await shelf.get(id);
+      else {
+        // A filename alone can't disambiguate two editions of the same book.
+        const docs = (await shelf.list()).filter(doc => doc.filename === item.filename);
+        if (item.filename === sampleName) docs.push({id:'sample'});
+        if (ticket !== serial) return;
+        if (docs.length > 1) return promptAgain(item,null,'有多本同名 PDF。此收藏只记录了文件名，请选择对应原件。',item);
+        meta = docs[0];
+        if (meta?.id === 'sample') return sample(true,item);
+        if (reader.current.filename === item.filename && (!meta || meta.id === reader.current.id)) {
+          return reader.showSource(item);
+        }
+      }
+    } catch { /* The user can still locate a local file without a saved copy. */ }
+    if (ticket !== serial) return;
+    if (meta) return restore(meta,item);
+    return promptAgain(item,null,'没有可用的浏览器副本或文件关联。请选择原 PDF，打开后将定位到收藏位置。',item);
   }
 
   async function list() {
@@ -264,5 +310,5 @@ export function createBooks({reader, ask, toast}) {
     }
     if (serial === ticket) await sample(false);
   }
-  return {start};
+  return {start,follow};
 }

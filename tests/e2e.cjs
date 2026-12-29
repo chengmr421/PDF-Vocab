@@ -88,6 +88,22 @@ async function run() {
   if (process.argv.includes('--sources-only')) return;
   await require('./study.cjs')({browser:app.browser(),origin,out});
   if (process.argv.includes('--study-only')) return;
+  assert.equal(await page.locator('.pdf-page').count(),3);
+  for (const n of [1,2,3]) {
+    const selector = '.pdf-page[data-page="'+n+'"]';
+    await page.locator(selector).scrollIntoViewIfNeeded();
+    await page.waitForSelector(selector+'[data-rendered="true"] canvas');
+    assert.ok(await page.locator(selector+' canvas').evaluate(canvas => {
+      const pixels = canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;
+      for (let i=0; i<pixels.length; i+=4000) {
+        if (pixels[i]<240 || pixels[i+1]<240 || pixels[i+2]<240) return true;
+      }
+      return false;
+    }),'sample PDF page '+n+' must render non-blank content');
+  }
+  await page.locator('.pdf-page').first().scrollIntoViewIfNeeded();
+  await page.waitForFunction(()=>document.getElementById('page').value==='1');
+  console.log('PASS: all three original sample PDF pages render non-blank canvases');
   await shot('start');
   const sample = await page.locator('.pdf-page').first().boundingBox();
   await page.mouse.dblclick(sample.x+221, sample.y+375);

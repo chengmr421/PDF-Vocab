@@ -43,6 +43,10 @@ const mime = {
   ttf: 'font/ttf', bcmap: 'application/octet-stream', pfb: 'application/octet-stream',
   icc: 'application/octet-stream', txt: 'text/plain; charset=utf-8'
 };
+const licenseFallbacks = new Map([
+  ['/dictionary/open/NOTICE.txt', 'NOTICE.txt'],
+  ['/dictionary/open/CC-BY-SA-4.0.txt', 'CC-BY-SA-4.0.txt']
+]);
 const csp = [
   "default-src 'none'", "script-src 'self' 'wasm-unsafe-eval'", "style-src 'self' 'unsafe-inline'",
   "worker-src 'self' blob:", "img-src 'self' data: blob:", "connect-src 'self' blob:",
@@ -157,11 +161,18 @@ async function serve(req, res) {
   if (route === '/api/word-forms') return wordForms(res);
   const pathname = route === '/' ? '/index.html' : route;
   const type = pathname.split('.').pop();
-  // Only serve ordinary paths and known extensions below public/. No file uploads or directory listings.
+  // Only ordinary public paths and two fixed license fallbacks are served.
   if (!/^\/(?:[a-z0-9_-]+\/)*[a-z0-9_-]+(?:\.[a-z0-9_-]+)+$/i.test(pathname) ||
       !Object.hasOwn(mime, type)) return reply(res, 404, {});
-  const filename = join(files, pathname);
-  const info = await stat(filename);
+  let filename = join(files, pathname);
+  let info;
+  try { info = await stat(filename); }
+  catch (error) {
+    const fallback = licenseFallbacks.get(pathname);
+    if (!fallback || error.code !== 'ENOENT') throw error;
+    filename = join(root, 'scripts', 'open-dictionary', fallback);
+    info = await stat(filename);
+  }
   if (!info.isFile()) return reply(res, 404, {});
   res.setHeader('Content-Type', mime[type]);
   res.setHeader('Content-Length', info.size);

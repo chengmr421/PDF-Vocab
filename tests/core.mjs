@@ -1,11 +1,16 @@
 // Dictionary excerpts/expected values: Open Dictionary v2.0 (ahpxex), English Wiktionary contributors via Wiktextract; CC BY-SA 4.0, selected/reformatted for tests. See scripts/open-dictionary/NOTICE.txt and CC-BY-SA-4.0.txt. ECDICT excerpts: Copyright (c) 2025 Linwei, MIT (public/dictionary/LICENSE). Supplement excerpts: MIT (ChatGPT additions, chengmr421). Test code is separately MIT.
 import assert from 'node:assert/strict';
 import {gunzipSync} from 'node:zlib';
+import {createHash} from 'node:crypto';
 import {readFileSync,existsSync} from 'node:fs';
 import {dictionarySenses, formatSense, formatSenses} from '../public/open-dictionary.mjs';
 import {dictionaryRows, recordsCsv, parseCsv, sentenceAt, tidyText, shardOf, isEnglishSelection, keyOf, wordFilter} from '../public/core.mjs';
 import {findMatches, pageText, sourceMatch} from '../public/pdf-text.mjs';
 import {chapterIndex,chapterAt} from '../public/chapters.mjs';
+
+const samplePdf = readFileSync(new URL('../public/assets/sample.pdf',import.meta.url));
+assert.equal(createHash('sha256').update(samplePdf).digest('hex'),'da7efba69568c46569bb9a35545325283f8e6b432a4dd4360edfc76b48234e51');
+console.log('PASS: sample PDF preserves the original binary bytes');
 
 const sampleText = 'A forest. A forest. Forests? The ﬂow of wa-\nter is slow. Don’t stop.';
 const slices = (query,whole) => findMatches(sampleText,query,whole).map(h=>sampleText.slice(h.start,h.end));

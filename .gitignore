@@ -1,4 +1,8 @@
 /tmp/
+/runtime/
+/.pdf-vocab-setup
+/PDF-Vocab-Setup.exe
+/ECDICT-ChatGPT-delta-LICENSE.txt
 /deepl.key
 /*.zip
 /ECDICT-ChatGPT-delta.json.gz*

@@ -2,3 +2,7 @@
 *.wasm binary
 *.bcmap binary
 *.icc binary
+*.ico binary
+start.cmd -text
+install.cmd -text
+scripts/installer/build.cmd -text

@@ -1,7 +1,7 @@
 @echo off
-setlocal
+setlocal DisableDelayedExpansion
 title PDF Vocab - localhost:8765
-cd /d "%~dp0"
+cd /d "%~dp0" || exit /b 1
 set "TMP=%CD%\tmp\pdf-vocab"
 set "TEMP=%TMP%"
 set "TMPDIR=%TMP%"
@@ -13,16 +13,17 @@ if not exist "%TMP%\" (
   pause
   exit /b 1
 )
-where.exe node.exe >nul 2>&1
-if errorlevel 1 (
-  echo Please install Node.js 22 or later, then run start.cmd again.
+set "NODE=%CD%\runtime\node.exe"
+if not exist "%NODE%" for %%N in (node.exe) do set "NODE=%%~$PATH:N"
+if not defined NODE (
+  echo Run install.cmd to set up Node.js and offline dictionaries.
   pause
   exit /b 1
 )
 if /I "%~1"=="--no-open" (
-  node.exe server.mjs
+  "%NODE%" server.mjs
 ) else (
-  node.exe server.mjs --open
+  "%NODE%" server.mjs --open
 )
 rem A duplicate launch must not leave a second console waiting for input.
 if "%errorlevel%"=="2" exit /b 2

@@ -1,9 +1,38 @@
-若你不想阅读README, 可以直接将该指令发给ai, 让其帮你完成.
+# PDF 生词本
+
+在 Windows 浏览器里读英文 PDF，双击查词，连同原句一起收藏。支持全文搜索、回到原文、按书籍和章节筛选、生词高亮和智能复习。装好词库后可以离线使用，无需注册、API 密钥或 npm。
+
+## Windows 一键安装
+
+**[查看稳定版下载](https://github.com/chengmr421/PDF-Vocab/releases/latest)**　·　**[下载 main 源码 ZIP](https://github.com/chengmr421/PDF-Vocab/archive/refs/heads/main.zip)**
+
+1. **打开安装向导。** 如果发布页有 `PDF-Vocab-Setup.exe`，直接双击即可。下载源码 ZIP 时，请先全部解压到可写目录，再双击 **`install.cmd`**。v1.1.0 及更早的稳定包不含向导，可用[手动安装](#windows-启动)。`main` 可能包含尚未发布的改动。
+2. **点击「一键安装」。** 默认准备两套离线词典、5,029 条中文补译、PDF 标准字体和桌面快捷方式。只想阅读和手动收藏，可以取消词典和字体选项。
+3. **点击「立即启动」。** 保留服务窗口，在浏览器中双击示例正文的 **forest** 验证查词。下次从桌面快捷方式或安装目录的 **`start.cmd`** 打开。关闭服务窗口即可退出。
+
+适用于 64 位 Windows 10 / 11，建议使用新版 Edge 或 Chrome。向导使用系统的 .NET Framework 4.8 和 `tar.exe`。独立 EXE 默认安装到 `%LOCALAPPDATA%\PDF-Vocab`，也可以选空文件夹。源码版直接安装到当前解压目录。无需管理员权限。
+
+<details>
+<summary>下载内容、重试、清理与卸载</summary>
+
+- 默认资源约 227 MB，建议预留 2 GB 用于本机构建。向导优先使用已有 Node.js，阅读和基础词典需要 22 或更高版本，补译需要 24 或更高版本。不满足时会另从 [Node.js 官方发行目录](https://nodejs.org/download/release/v24.24.0/) 下载 x64 或 ARM64 便携包，核对 SHA-256，只提取运行程序和许可到 `runtime/`，不修改系统 PATH。
+- Open Dictionary、ECDICT、PDF.js 字体和许可均从上游获取。向导使用与本版兼容的 [v1.1.0 公开增量](https://github.com/chengmr421/PDF-Vocab/releases/tag/v1.1.0)，校验后在本机合并。不会向翻译服务发送内容。双语例句和分地区音标可按[扩展资料说明](#双语例句和英美音标)另装。
+- 下载失败时先检查网络，点击「返回设置」重试。也可以按下文把上游原件放进 `tmp/pdf-vocab/sources/`，补译增量及配套许可放在 `start.cmd` 旁，再运行 `install.cmd`。若提示校验不符，请移走提示的文件再重试。取消安装时，已启动的词库构建会先安全结束。
+- 再次运行向导会复用校验通过的资源。取消勾选不会删除已有词库。安装成功并关闭程序后，可删除 `tmp/pdf-vocab/` 节省空间。请保留 `runtime/`、`public/` 和其他程序文件。
+- 更新时先关闭旧服务，将新版装到空文件夹。重新使用原浏览器、原用户配置和 [同一个本机地址](http://localhost:8765/)。若桌面已有同名快捷方式，向导会保留旧目标，请用新目录的 `start.cmd` 启动。
+- 卸载时先关闭服务，备份自行放入的文件，然后删除程序目录和对应的快捷方式。生词、阅读进度和书签保存在原浏览器的站点数据中。不要清理这些站点数据。
+
+</details>
+
+**词库方面，Release 只提供 [ChatGPT 补译增量](#安装-chatgpt-补译增量)。** 词库来源和许可见[资源与许可](THIRD_PARTY.md)。原创应用代码采用 [MIT](LICENSE)，示例文章、插画及图标见 [CC0 1.0 声明](public/assets/NOTICE.md)，补译新增部分采用 MIT。
+
+<details>
+<summary>复制给 AI 的安装与验证指令</summary>
 
 ```text
 请帮我在 Windows 上安装、启动并验证「PDF 生词本」。先检查我提供的项目目录或 ZIP。如果我给了 GitHub 仓库链接，请下载 Releases 的程序包，或下载仓库源码。如果我还没提供文件或链接，请向我要其中一个。保留原目录结构，解压到我有写权限的目录，确认根目录有 start.cmd、server.mjs，public/vendor/pdfjs/ 中有 PDF.js 运行资源。如果已解压，直接用现有目录。
 
-运行 node -v 检查 Node.js 版本。日常使用需要 22 或更高版本，安装 ChatGPT 补译增量建议直接用 Node.js 24。如果缺失或版本太旧，请使用 https://nodejs.org/ 的官方安装包。需要我批准安装或操作系统弹窗时，请告诉我需要完成的具体一步，然后继续验证。日常使用直接运行 start.cmd，不需要 npm install、DeepL 密钥。
+如果有 install.cmd，先运行它，用安装向导完成推荐安装，然后跳到启动验证。已有便携版时，可用 .\runtime\node.exe 运行命令。仅在没有向导或需要手动安装时，运行 node -v 检查 Node.js 版本。日常使用需要 22 或更高版本，安装 ChatGPT 补译增量建议直接用 Node.js 24。如果缺失或版本太旧，请使用 https://nodejs.org/ 的官方安装包。需要我批准安装或操作系统弹窗时，请告诉我需要完成的具体一步，然后继续验证。日常使用直接运行 start.cmd，不需要 npm install、DeepL 密钥。
 
 检查 public/dictionary/open/meta.json 和 public/dictionary/meta.json。若基础词库尚未安装，按本文件「从上游安装离线词库」章节从 Open Dictionary 和 ECDICT 的官方地址取得原始数据、核对 SHA-256 并在本机生成离线分片。Open Dictionary 用 .\scripts\build-open-dictionary.cmd --download，ECDICT 下载指定快照的 ecdict.csv 到 tmp\pdf-vocab\sources\，再执行该章节的 PowerShell 命令。安装阶段需要联网，生成分片后可断网查词。已有可用词库时直接复用。
 
@@ -16,15 +45,11 @@
 如果我已有旧版数据，沿用原浏览器、原用户配置和同一网址。请保留现有的 PDF、浏览器站点数据、生词和自定义词库。安装和验证阶段只用示例 PDF，保持在线翻译关闭。完成后给出安装路径、启动命令、本机网址、关闭方法和实际验证结果。确实需要我操作时，再指出卡住的位置和下一步。
 ```
 
-# PDF 生词本
-
-在 Windows 浏览器里阅读英文 PDF，划词查中文释义，确认后保存到生词本。支持 PDF 全文搜索、回到原文、按书籍和章节筛选、生词高亮及智能复习。公开版提供程序，用户首次从词库上游获取数据并在本机构建，之后可离线划词。PDF 阅读、手动收藏和 CSV 导出可直接使用。日常使用无需 npm 安装、注册或 API 密钥。
-
-从 GitHub 下载时，**一般使用者优先下载 Releases 中经过验收的稳定版 `PDF-Vocab.zip`**，并按需要取得同版本补译增量及校验文件。`main` 分支提供最新源码，可能包含尚未进入稳定版的改动，适合需要最新修复或参与开发的用户。两种下载方式都需按说明准备运行词库和标准字体，仓库源码不附带 Release 附件。
-
-**词库方面，Release 只提供 [ChatGPT 补译增量](#安装-chatgpt-补译增量)。原始词库从上游下载，在用户电脑上合并。** 已有完整本地项目时可直接启动。词库来源和许可见[资源与许可](THIRD_PARTY.md)。原创应用代码按 [MIT](LICENSE) 提供；示例文章、插画及图标按 [CC0 1.0](public/assets/NOTICE.md) 提供。ChatGPT 补译新增部分采用 MIT。
+</details>
 
 ## Windows 启动
+
+以下步骤供手动安装或排查问题时使用。已用向导安装的用户可直接双击 `start.cmd`。
 
 1. 将整个压缩包解压到可写文件夹。如果已在项目目录中，可直接使用现有文件。
 2. 确认电脑已安装 Node.js。建议使用 [Node.js](https://nodejs.org/) 22 或更高版本及新版 Edge 或 Chrome。可在终端输入 `node -v` 检查。压缩包未附 Node.js 安装程序。
@@ -326,6 +351,23 @@ canopy,林冠层,ˈkænəpi,ˈkænəpi,n,Light came through the canopy.,阳光�
 - 首个公开稳定版，提供 PDF 阅读、离线查词、生词收藏、书签、精确续读、完整五列 CSV 导出、补译安装和可选 DeepL 手动翻译。
 
 ## 开发与复测
+
+### 构建 Windows 安装向导
+
+`install.cmd` 用系统自带的 C# 编译器把向导编译到项目的临时目录。生成独立 EXE 时，在 Windows 的干净公开仓库中运行以下命令。仅使用已审核的公开 Git 提交，禁止把工作目录、运行词库或个人文件直接压缩进安装包。
+
+```powershell
+New-Item -ItemType Directory -Path .\tmp\pdf-vocab\dist -Force | Out-Null
+git -c core.autocrlf=false archive --format=zip --output=tmp/pdf-vocab/dist/PDF-Vocab.zip HEAD
+if ($LASTEXITCODE) { throw '打包失败' }
+.\scripts\installer\build.cmd .\tmp\pdf-vocab\dist\PDF-Vocab.zip .\tmp\pdf-vocab\dist\PDF-Vocab-Setup.exe
+if ($LASTEXITCODE) { throw '编译失败' }
+node .\tests\installer.mjs .\tmp\pdf-vocab\dist\PDF-Vocab-Setup.exe
+```
+
+独立向导只内嵌这份公开程序 ZIP 和图标。测试使用临时目录，检查安装、重复运行、用户文件保护和错误处理，不创建桌面快捷方式。更新上游资源或补译时，应同步核对安装器的来源、文件校验值和实际构建结果。
+
+### 阅读器与词库
 
 - 浏览器代码在 `public/`，本地服务在 `server.mjs`。服务提供公开静态资源、词形索引，以及可选 DeepL 的配置状态和手动翻译接口。首次需要变形匹配时，本地服务从已安装的 Open Dictionary 索引生成压缩的词形表，仅缓存在内存。高亮和复习不会向服务发送 PDF 内容或个人生词。原创应用代码采用 MIT；第三方许可适用于对应文件和数据，见[资源与许可](THIRD_PARTY.md)。
 - `tests/study.mjs` 和 `tests/study.cjs` 随常规测试执行，覆盖跨天调度、变形和短语匹配、四种题型、跨页高亮、跨标签页评分冲突与进度保存。

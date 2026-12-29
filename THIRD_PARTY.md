@@ -56,3 +56,7 @@
 - `public/assets/` 指定示例文章、插画及 SVG 由项目使用 AI 生成并整理，权利人确认按 CC0 1.0 Universal 提供，详见 [素材声明](public/assets/NOTICE.md) 和随附 CC0 全文。PDF 不嵌入标准字体。
 - 原创代码采用 [MIT](LICENSE)，Copyright (c) 2026 chengmr421。第三方素材、代码和数据适用其原许可，不由顶层 MIT 替代。
 - 可选在线服务采用 [DeepL 文本翻译接口](https://developers.deepl.com/api-reference/translate/request-translation)，密钥和服务额度由使用者自备。Node.js、Playwright Core、浏览器和 Python 均由使用者单独安装或配置。Open Dictionary 的上游构建工具 Wiktextract 也不随项目重新分发。若将来随安装包附带这些组件，需核对实际分发版本的许可和通知文件。
+
+## Windows 安装向导
+
+安装窗口和桌面快捷方式的图标 `scripts/installer/mark.ico` 是由 [mark.svg](public/assets/mark.svg) 转换的多尺寸副本，沿用[素材声明](public/assets/NOTICE.md)。向导源码采用项目 MIT 许可。需要便携运行环境时，向导从 [Node.js 官方发行目录](https://nodejs.org/download/release/v24.24.0/) 下载对应 Windows 版本，并保留包内的 LICENSE。程序包不附带 Node.js、原始词库或标准字体。

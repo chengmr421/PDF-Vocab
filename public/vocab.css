@@ -5,12 +5,21 @@ body { background: #f4f7f6 }
 #reader-link { gap: 7px; color: #445955; text-decoration: none; border-radius: 6px; white-space: nowrap; padding: 7px 9px; margin-left: -7px }
 #reader-link:hover { background: var(--tint); color: var(--accent) }
 #reader-link svg { width: 17px }
+:is(#known-link,#families-link) { display: inline-flex; align-items: center; gap: 6px; color: var(--deep); text-decoration: none; white-space: nowrap; padding: 6px }
+:is(#known-link,#families-link):hover { text-decoration: underline; text-underline-offset: 4px }
+#detail-family { color: var(--deep); font-size: 13px; margin-left: auto; margin-right: 12px; text-decoration: none }
+@media (max-width:760px) { :is(#known-link,#families-link) span { display: none } :is(#known-link,#families-link) { padding: 3px } }
+@media (max-width:370px) { .top { gap: 5px; padding-inline: 8px } }
 #export-words { margin-left: auto; background: #fff }
 #export-words:enabled:hover { background: var(--tint) }
 main { margin-inline: auto; width: min(1100px, calc(100% - 72px)); display: flex; flex-direction: column; min-height: 0 }
 .list-title { justify-content: space-between; gap: 12px; padding: clamp(18px, 4vh, 38px) 1px 20px }
 h1 { font-size: 26px; gap: 12px }
 #total { font-weight: 550; font-size: 13px; padding: 2px 11px; background: #e0f1ea; border-radius: 20px; color: var(--deep); letter-spacing: 0 }
+#leech-filter { color: #7e5448; font-size: 13px; border-radius: 18px; padding: 5px 11px; background: #fff; border: 1px solid #e5d8d3; gap: 6px }
+#leech-filter:hover,#leech-filter[aria-pressed=true],.leech-badge { color: #a13f31; background: #fff0e9; border-color: #da957f }
+#leech-filter[aria-pressed=true] { box-shadow: inset 0 0 0 1px #da957f }
+.leech-badge { display: inline-block; font-size: 12px; padding: 2px 7px; border-radius: 5px; margin-top: 4px; font-weight: 500 }
 #toggle-definitions { transition: none; font-size: 14px; background: white; padding-inline: 15px; color: #30524b; border-color: #cededa }
 #toggle-definitions:hover { background: #effaf6; color: var(--deep); border-color: #8ec7b6 }
 #toggle-definitions.masked { background: var(--accent); color: white; border-color: var(--accent) }
@@ -61,6 +70,22 @@ tbody .phonetics { gap: 2px 12px; margin-top: 2px; white-space: normal }
 #detail-term { font-size: 25px; color: #183e35; line-height: 1.4 }
 #detail-phonetics { margin-top: 4px; font-size: 15px }
 #detail-review { color: #55716a; font-size: 13px; margin-top: 7px }
+#study-detail { margin: 12px 0; font-size: 13px; color: #48665c; line-height: 1.6 }
+#study-detail p:not(:empty) { margin-top: 6px }
+#memory-stats:not(:empty) { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 0 6px; padding: 10px 12px; background: #f2f7f5; border-radius: 10px; font-size: 12px }
+#memory-stats strong { display: block; font-size: 16px; color: var(--deep); font-variant-numeric: tabular-nums }
+#memory-stats p { grid-column: 1 / -1; color: #5d6c65 }
+#detail-leech { color: #943830; padding: 8px 10px; background: #fff1ec; border-radius: 7px }
+#review-history { margin-top: 8px; padding: 7px 0; border-block: 1px solid var(--line) }
+#history-note { font-size: 12px }
+#history-list { max-height: 245px; overflow: auto; scrollbar-width: thin }
+#history-list > div { display: grid; grid-template-columns: 1.6fr 1.1fr .72fr .78fr 1fr; align-items: center; gap: 3px; font-size: 12px; padding: 7px 0; text-align: center; border-bottom: 1px solid #eef2ef; font-variant-numeric: tabular-nums }
+#history-list > div:first-child { position: sticky; top: 0; background: white; font-weight: 600 }
+#history-list span:first-child { text-align: left }
+.study-actions { display: flex; align-items: center; gap: 17px; margin-top: 8px }
+#active-example { font-size: 13px; color: #455f56; margin: 7px 0 }
+#example-form { margin-top: 8px }
+#example-text { resize: vertical }
 #saved-section { background: #edf8f3; padding: 10px 14px 12px; border-radius: 10px; margin-top: 14px }
 #saved-section h4 { margin: 0 0 3px; font-size: 12px; color: var(--deep); font-weight: 600 }
 #saved-meaning,.sense-text { font-size: 15px; line-height: 1.65; white-space: pre-wrap }
@@ -86,6 +111,8 @@ tbody .phonetics { gap: 2px 12px; margin-top: 2px; white-space: normal }
   .filters .source-filters select { height: 34px }
 }
 @media (max-width:780px) {
+  #leech-filter { font-size: 12px; padding: 4px 7px }
+  #memory-stats strong { font-size: 14px }
   .term-help { display: none }
   main { width: calc(100% - 32px) }
   .filters { padding: 14px 16px }
@@ -100,6 +127,10 @@ tbody .phonetics { gap: 2px 12px; margin-top: 2px; white-space: normal }
   #reader-link { font-size: 13px; padding-inline: 4px; gap: 3px; margin-left: 0 }
   #export-words { font-size: 13px; padding-inline: 9px; gap: 4px; min-height: 34px }
   .list-title { padding: 17px 0 13px; gap: 5px }
+  .list-title h1:has(+ #leech-filter) { width: auto; flex: 1 }
+  #leech-filter { margin-left: auto }
+  .list-title::after { content: ""; flex-basis: 100%; order: 1 }
+  .list-title #toggle-definitions,.list-title #open-review { order: 2 }
   h1 { font-size: 21px; gap: 7px }
   #total { font-size: 12px; padding-inline: 8px }
   #toggle-definitions { font-size: 13px; min-height: 35px; padding-inline: 10px; gap: 5px }
@@ -123,6 +154,7 @@ tbody .phonetics { gap: 2px 12px; margin-top: 2px; white-space: normal }
   .storage-hint { padding-block: 11px }
 }
 @media (max-width:410px) {
+  #history-list > div { grid-template-columns: 1.45fr 1.05fr .65fr .85fr 1fr; gap: 2px; font-size: 11px }
   main { width: calc(100% - 18px) }
   .brand img, #export-words svg { display: none }
   .filters { padding: 10px }
@@ -134,4 +166,11 @@ tbody .phonetics { gap: 2px 12px; margin-top: 2px; white-space: normal }
   .storage-hint { display: none }
   .list-title, .filters { padding-block: 7px }
   main { padding-bottom: 6px }
+}
+#match-actions { display: flex; align-items: center; gap: 8px }
+#match-actions #export-filtered { font-size: 13px; padding: 4px 6px; font-weight: 600 }
+@media (max-width:1000px) {
+  .filters:has(#match-actions:not([hidden])) { flex-wrap: wrap; row-gap: 7px }
+  #match-actions { order: 2; flex: 1 0 100% }
+  #match-actions #matches { flex-basis: auto }
 }

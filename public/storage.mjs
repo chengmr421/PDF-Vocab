@@ -1,15 +1,25 @@
 import {keyOf, lookupKey, shardOf} from './core.mjs';
 import {inflectionRoot, listsForm, ordinaryGroup, properGroup, wordKeys} from './dictionary-matching.mjs';
+import {preferences,today,tomorrow,dailyQuota,schedule} from './study.mjs';
 
 let database;
 function openDatabase() {
   if (database) return database;
   database = new Promise((resolve, reject) => {
-    const request = indexedDB.open('pdf-vocab', 1);
-    request.onupgradeneeded = () => {
+    const request = indexedDB.open('pdf-vocab', 2);
+    request.onupgradeneeded = event => {
       const db = request.result;
-      db.createObjectStore('words', {keyPath: 'id', autoIncrement: true});
-      db.createObjectStore('entries', {keyPath: 'word'});
+      if (event.oldVersion < 1) {
+        db.createObjectStore('words', {keyPath: 'id', autoIncrement: true});
+        db.createObjectStore('entries', {keyPath: 'word'});
+      }
+      request.transaction.objectStore('words').createIndex('due','review.due');
+      db.createObjectStore('study');
+      const log = db.createObjectStore('reviewLog',{autoIncrement:true});
+      log.createIndex('card','card');
+      log.createIndex('term','term');
+      const activity = db.createObjectStore('lookups',{keyPath:['term','book','page','start']});
+      activity.createIndex('term','term');
     };
     request.onsuccess = () => {
       const db = request.result;
@@ -29,7 +39,7 @@ async function run(storeName, mode, work) {
     const tx = db.transaction(storeName, mode);
     tx.onabort = () => reject(tx.error || Error('事务已取消'));
     try {
-      const request = work(tx.objectStore(storeName));
+      const request = work(...[storeName].flat().map(name => tx.objectStore(name)));
       tx.oncomplete = () => resolve(request?.result);
     } catch (error) {
       tx.abort();
@@ -46,15 +56,25 @@ export class RecordConflict extends Error {
 
 // Read and compare inside the same write transaction. A record is a plain
 // snapshot of strings/numbers and IPA fields, including for legacy entries.
-async function changeRecord(id, expected, write) {
-  const conflict = await run('words','readwrite',store => {
+async function changeRecord(id, expected, write, clearLog = false) {
+  const conflict = await run(['words','reviewLog'],'readwrite',(store,log) => {
     const outcome = {};
     const request = store.get(id);
     request.onsuccess = () => {
       const latest = request.result;
-      if (!latest || JSON.stringify(latest) !== JSON.stringify(expected)) {
+      if (expected && (!latest || JSON.stringify(latest) !== JSON.stringify(expected))) {
         outcome.result = new RecordConflict(latest);
-      } else write(store);
+        return;
+      }
+      write(store);
+      if (clearLog) {
+        const cursor = log.index('card').openCursor(id);
+        cursor.onsuccess = () => {
+          if (!cursor.result) return;
+          cursor.result.delete();
+          cursor.result.continue();
+        };
+      }
     };
     return outcome;
   });
@@ -64,12 +84,127 @@ async function changeRecord(id, expected, write) {
 export const records = {
   all: () => run('words', 'readonly', s => s.getAll()),
   get: id => run('words', 'readonly', s => s.get(id)),
+  // Check the latest saved spellings inside the same transaction. Two
+  // simultaneous previews must not add a duplicate or overwrite a review.
+  addPreview: (entries,savedKeys) => records.addUnseen(entries.map(r=>({...r,preview:true})),savedKeys),
+  addUnseen: (entries,savedKeys) => run('words','readwrite',store => {
+    const result = {result:[]};
+    const current = store.getAll();
+    current.onsuccess = () => {
+      const saved = savedKeys(current.result);
+      for (const entry of entries) {
+        if (saved.has(entry.word)) continue;
+        store.add(entry);
+        saved.add(entry.word);
+        result.result.push(entry.word);
+      }
+    };
+    return result;
+  }),
   save: (r, original) => r.id == null
     ? run('words', 'readwrite', s => s.add(r))
-    : changeRecord(r.id,original,s => s.put(r)),
-  remove: (id, original) => original
-    ? changeRecord(id,original,s => s.delete(id))
-    : run('words', 'readwrite', s => s.delete(id))
+    : changeRecord(r.id,original,s => s.put(r),keyOf(original.word) !== keyOf(r.word)),
+  remove: (id, original) => changeRecord(id,original,s => s.delete(id),true)
+};
+
+export class DailyLimit extends Error {}
+export const studyStore = {
+  // Keep the word list light even after years of reviews. Load individual
+  // logs only for the detail view, across all saved senses of the term.
+  history: word => run('reviewLog','readonly',s => s.index('term').getAll(keyOf(word))),
+  snapshot: () => run(['words','study'],'readonly',(words,study) => {
+    const list = words.getAll(), settings = study.get('settings'), totals = study.get('totals');
+    return {get result() {
+      return {items:list.result.reverse(),settings:preferences(settings.result),totals:totals.result};
+    }};
+  }),
+  configure: values => run('study','readwrite',s => s.put(preferences(values),'settings')),
+  // Check both the card and the collection-wide budget under the same lock.
+  // The log, daily totals and next deadline must either all commit or all fail.
+  async grade(item,answer,now = Date.now()) {
+    const outcome = await run(['words','study','reviewLog'],'readwrite',(words,study,log) => {
+      const result = {};
+      const current = words.get(item.id);
+      const config = study.get('settings'), saved = study.get('totals');
+      const pending = !item.review && !answer.practice
+        ? words.index('due').count(IDBKeyRange.upperBound(tomorrow(now),true)) : null;
+      (pending || saved).onsuccess = () => {
+        if (JSON.stringify(current.result) !== JSON.stringify(item)) {
+          result.result = new RecordConflict(current.result);
+          return;
+        }
+        const settings = preferences(config.result);
+        const totals = {...today(saved.result,now)};
+        if (pending && totals.learned >= dailyQuota(settings,totals,pending.result)) {
+          result.result = new DailyLimit('今天的新词名额已用完。');
+          return;
+        }
+        const entry = {...answer,at:now,card:item.id,term:keyOf(item.word)};
+        let review = item.review;
+        if (!answer.practice) {
+          // The v1 snapshot is the only historical evidence for a legacy
+          // card. Retain it once, separately from measured review events.
+          if (item.review && !item.review.fsrs) entry.legacy = item.review;
+          review = schedule(item.review,answer.rating,now,settings.retention);
+          words.put({...item,review});
+          entry.first = !item.review;
+          entry.days = review.days;
+          entry.due = review.due;
+          entry.retention = review.retention;
+          entry.stability = review.stability;
+          entry.difficulty = review.difficulty;
+          if (entry.first) totals.learned++;
+          else totals.reviewed++;
+          // A long pause should not dominate the ETA. Keep the original
+          // measured time in the log and out of the scheduler.
+          const sample = Math.max(1000,Math.min(120000,answer.answerMs));
+          totals.meanMs += (sample-totals.meanMs)/10;
+          study.put(totals,'totals');
+        }
+        // Keep one reversible operation in the open round, never in the card.
+        // The auto-generated key distinguishes even identical same-ms answers.
+        const undo = {before:structuredClone(item),after:{...item},totals:saved.result,
+          expected:answer.practice ? saved.result : totals};
+        if (!answer.practice) undo.after.review = review;
+        const insert = log.add(entry);
+        insert.onsuccess = () => { undo.key = insert.result; };
+        result.result = {review,settings,totals,undo};
+      };
+      return result;
+    });
+    if (outcome instanceof Error) throw outcome;
+    return outcome;
+  },
+  async undo({key,before,after,totals,expected}) {
+    const restored = await run(['words','study','reviewLog'],'readwrite',(words,study,log) => {
+      const status = {result:false};
+      const current = words.get(before.id), progress = study.get('totals');
+      const last = log.openCursor(null,'prev');
+      last.onsuccess = () => {
+        const latest = last.result;
+        if (latest?.key !== key || latest.value.card !== before.id ||
+            JSON.stringify(current.result) !== JSON.stringify(after) ||
+            JSON.stringify(progress.result) !== JSON.stringify(expected)) return;
+        if (!latest.value.practice) {
+          words.put(before);
+          if (totals) study.put(totals,'totals');
+          else study.delete('totals');
+        }
+        latest.delete();
+        status.result = true;
+      };
+      return status;
+    });
+    if (!restored) throw new RecordConflict(after);
+  },
+  lookup(term,{bookId:book = '',page = 0,anchor} = {}) {
+    const start = anchor?.start ?? -1;
+    return run('lookups','readwrite',store => {
+      const request = store.get([term,book,page,start]);
+      request.onsuccess = () => store.put({term,book,page,start,count:(request.result?.count || 0)+1});
+    });
+  },
+  lookups: term => run('lookups','readonly',s => term ? s.index('term').getAll(term) : s.getAll())
 };
 export const custom = {
   get: key => run('entries', 'readonly', s => s.get(key)),
@@ -122,6 +257,14 @@ async function builtIn(word, folder = '') {
   }
   const shard = await store.get(id);
   if (Object.hasOwn(shard, word)) return shard[word];
+}
+
+// The rich dictionary can omit grammatical uses of a word entirely.
+// Read just the compact ECDICT lines for the preview's function words.
+export async function grammarGloss(word) {
+  const entry = await builtIn(word);
+  return entry?.[0].split('\n').filter(line => /^(prep|conj|pron|aux)\.\s*[^\s\[]/i.test(line))
+    .map(line => line.replace('.','').trim()).join('\n');
 }
 
 let supplementFolder;

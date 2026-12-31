@@ -18,6 +18,11 @@ if /I "%~1"=="--install" (
 )
 node.exe tests\core.mjs || exit /b 1
 node.exe tests\study.mjs || exit /b 1
+node.exe tests\learning.mjs || exit /b 1
+node.exe tests\known.mjs || exit /b 1
+node.exe tests\preview.mjs || exit /b 1
+node.exe tests\families.mjs || exit /b 1
+node.exe tests\difficulty.mjs || exit /b 1
 node.exe tests\server.mjs || exit /b 1
 node.exe tests\open-shards.mjs || exit /b 1
 node.exe tests\e2e.cjs || exit /b 1

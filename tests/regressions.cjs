@@ -42,7 +42,7 @@ async function edits(app) {
   // Queue the first save behind a real write transaction, then immediately
   // start the next draft. A watchdog also releases the lock if a step fails.
   await a.evaluate(() => new Promise((resolve,reject) => {
-    const r = indexedDB.open('pdf-vocab',1);
+    const r = indexedDB.open('pdf-vocab');
     r.onerror = () => reject(r.error);
     r.onsuccess = () => {
       const db = r.result, tx = db.transaction('words','readwrite');
@@ -309,7 +309,7 @@ async function search(app) {
   await a.click('#save');
   await a.waitForSelector('.entry');
   await a.evaluate(() => new Promise((resolve,reject) => {
-    const r = indexedDB.open('pdf-vocab',1);
+    const r = indexedDB.open('pdf-vocab');
     r.onerror = () => reject(r.error);
     r.onsuccess = () => {
       const db = r.result, tx = db.transaction('words','readwrite');

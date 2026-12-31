@@ -210,9 +210,9 @@ function renderSense(meaning, part, number, makeChoice) {
   box.dataset.priority = meaning.priority;
   const {short_gloss:short, learner_explanation:full} = meaning;
   const translation = formatSense({part, gloss:short});
-  const choice = translation ? makeChoice(translation) : el('div','choice');
+  const choice = translation && makeChoice ? makeChoice(translation) : el('div','choice');
   choice.classList.add('od-choice');
-  if (translation) choice.title = '将「' + translation + '」填入收藏释义';
+  if (translation && makeChoice) choice.title = '将「' + translation + '」填入收藏释义';
   const caption = el('span','od-caption');
   caption.append(el('b','od-number', String(number)),el('small','',priorities[meaning.priority]));
   if (!translation) caption.append(el('small','','暂无短译，可手填'));
@@ -259,6 +259,13 @@ export function renderOpen({entries, match, choices}, term, makeChoice) {
   const custom = choices.length > 0;
   $('card').classList.add('has-open');
   $('choice-hint').hidden = false;
+  const {suggested,start,count,examples,sections} = renderEntries(root,{entries,match},term,makeChoice);
+  return wireEntries({body,nav,custom,suggested,start,count,examples,sections});
+}
+
+// A separate read-only view can share every sense, example and usage note
+// without binding the reader's editing controls or changing the chosen gloss.
+export function renderEntries(root,{entries,match},term,makeChoice) {
   const target = entries.find(entry => entry.headword === term) || entries[0];
   const initial = initialSense(target, term, match);
   let suggested, start, count = 0, examples = 0;
@@ -302,6 +309,9 @@ export function renderOpen({entries, match, choices}, term, makeChoice) {
     }
   }
 
+  return {suggested,start,count,examples,sections};
+}
+function wireEntries({body,nav,custom,suggested,start,count,examples,sections}) {
   function jump(section) {
     body.scrollTop += section.getBoundingClientRect().top - body.getBoundingClientRect().top;
   }

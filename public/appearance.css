@@ -1,0 +1,72 @@
+#appearance { position: fixed; inset: auto; margin: 0; padding: 16px 18px; width: 305px; font-size: 13px }
+#appearance > :is(div,label) { display: flex; align-items: center; justify-content: space-between; gap: 10px }
+#appearance > label { margin-top: 14px }
+#appearance > .keep-label { justify-content: start }
+#appearance p { color: var(--sub); font-size: 12px; margin-top: 10px }
+#appearance-toggle { flex-shrink: 0 }
+body:has(#appearance:popover-open) #appearance-toggle { background: var(--tint); color: var(--deep) }
+#theme-options { margin-top: 9px }
+#theme-options button { flex: 1; display: grid; gap: 3px; justify-items: center; padding: 5px; border: 1px solid var(--line) }
+#theme-options button span { display: block; min-width: 60px; border-radius: 5px; font: 21px/1.8 Georgia,serif; background: #fff; color: #283530 }
+#theme-options [data-theme=warm] span { background: #f5ebd4 }
+#theme-options [data-theme=night] span { background: #202b31; color: #e3eae8 }
+#theme-options button[aria-pressed=true] { border-color: var(--accent); color: var(--deep); background: var(--tint) }
+#page-brightness { flex: 1; min-width: 70px; accent-color: var(--accent) }
+#brightness-value { min-width: 40px; text-align: right; font-variant-numeric: tabular-nums }
+#page-color { height: 27px; width: 45px; cursor: pointer; border: 1px solid var(--line); border-radius: 5px; padding: 1px 2px }
+#paper.adjusted .pdf-page { background: var(--paper-color); filter: brightness(var(--paper-brightness)) }
+#paper.adjusted canvas { mix-blend-mode: multiply }
+#paper.reverse-ink canvas { filter: invert(1) hue-rotate(180deg); mix-blend-mode: screen }
+#paper.reverse-ink .textLayer { mix-blend-mode: screen }
+#paper.reverse-ink .textLayer ::selection { background: #83e5c44d }
+body[data-theme=warm] #viewport { background: #e2ddcf }
+body[data-theme=warm] :is(.top,.toolbar,#notes,#card,#notes footer) { background: #fffbef }
+body[data-theme=night] { background: #151f23; color: #e0eae7 }
+body[data-theme=night] #viewport { background: #101719; scrollbar-color: #516066 transparent }
+body[data-theme=night] :is(.top,.toolbar,#notes,#notes footer,#appearance) {
+  --ink: #e0eae7; --deep: #ade8d6; --accent: #77d7b8; --tint: #25443e; --sub: #a4b8b1; --line: #374a4a;
+  background: #1a2629; color: var(--ink); border-color: var(--line); color-scheme: dark
+}
+body[data-theme=night] :is(.top,.toolbar,#notes) :is(.icon,.hint,.zoom,.page-number,.keep-label,#recent,#manage,#bookmarks,.example,.phonetics,.phonetics small,#storage-status) { color: #abc0bd }
+body[data-theme=night] :is(.top,.toolbar,#notes) :is(.entry-heading h3,.meaning,#filename,#page) { color: #e0eae7 }
+body[data-theme=night] :is(.top,.toolbar,#notes) :is(.primary,.primary:hover) { background: #197e68; color: #fff }
+body[data-theme=night] :is(.top,.toolbar,#notes) :is(.secondary,.source-filters select,.search,#open-known,#today-review,.study-tools button,#export,#sample-badge,#file-kind,#page,.highlight-tools) { color: #bee0d6; background: #26383b; border-color: #405754 }
+body[data-theme=night] :is(.top,.toolbar,#notes) :is(.icon,#manage,#recent,#bookmarks,.zoom,.secondary,#export,#today-review,#show-notes,#open-known):hover { background: #334c4c; color: #c9f3e6 }
+body[data-theme=night] .toolbar .highlight-tools:has([aria-pressed=true]) { color: #f8df9e; background: #53462e }
+body[data-theme=night] .toolbar :disabled,body[data-theme=night] #notes :disabled { opacity: .62 }
+body[data-theme=night] .toolbar .zoom option { color: #e0eae7; background: #26383b }
+body[data-theme=night] #appearance input { color-scheme: dark }
+body[data-theme=night] #list { scrollbar-color: #506663 transparent }
+/* Keep the dictionary's priority colors and all dialogs readable at night,
+   without changing PDF coordinates, source pixels or highlight ranges. */
+body[data-theme=night] :is(.sheet:not(#appearance),#pdf-find,#notice) { filter: invert(1) hue-rotate(180deg) contrast(.82) brightness(.94) }
+body[data-theme=night] #pdf-find { color: #202e32 }
+body[data-theme=night] #find-results { filter: none }
+
+#compact-toggle { margin-left: auto; padding: 4px 7px; font-size: 12px }
+#card-keys { margin-left: auto }
+#compact-result { display: none }
+#card.compact { width: 346px }
+#card.compact #compact-result { display: block }
+#card.compact #form-body > :is(#lookup-body,#od-nav,#pronunciations,.field,#definition,#sentence,.source-fields,.source-meta),
+#card.compact :is(#show-pairs,#card-keys) { display: none }
+#compact-gloss { font-size: 16px; font-weight: 550; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; margin: 9px 0 5px }
+#compact-note { font-size: 12px; color: #608076 }
+#card.compact .lookup-meta { margin-bottom: 0; font-size: 11px }
+#card.compact .form-actions { padding-top: 10px }
+#export-filtered { display: flex; margin: 4px auto 0; gap: 5px; padding: 5px; font-size: 13px }
+#notes footer:has(#export-filtered:not([hidden])) #storage-status { margin-top: 2px }
+@container reader (max-width:800px) {
+  .view-options { gap: 1px }
+  .toolbar #bookmarks span, .toolbar #toggle-highlights span { display: none }
+  .toolbar #bookmarks { padding-inline: 5px }
+  .toolbar #toggle-highlights { padding-inline: 6px 3px }
+}
+@media (max-width:450px) {
+  #appearance-toggle { width: 28px }
+  #card #card-keys { display: none }
+}
+@media (max-width:385px) {
+  #appearance-toggle { position: absolute; top: 5px; left: 40px; width: 27px; height: 30px }
+  .file { padding-left: 64px }
+}

@@ -1,4 +1,5 @@
 import {shelf} from './reading-store.mjs';
+import {separator} from './chapters.mjs';
 
 const $ = id => document.getElementById(id);
 function el(tag, cls, label) {
@@ -15,7 +16,7 @@ function action(icon, label) {
   return node;
 }
 
-export function createBookmarks({reader, ask, toast}) {
+export function createBookmarks({reader, ask, toast, onPreview}) {
   const panel = $('marks-panel'), field = $('mark-name'), mine = $('mark-list');
   const outline = $('outline-list'), search = $('outline-filter');
   let editing, session = 0, tree, activeBook, pending;
@@ -135,23 +136,31 @@ export function createBookmarks({reader, ask, toast}) {
     let next = 0;
     async function fillPages() {
       while (next < labels.length && stamp === session) {
-        const {item, link, page} = labels[next++];
+        const {item, link, page, path} = labels[next++];
         if (!link.isConnected) return;
         try {
           const {n} = await destination(item);
+          if (stamp !== session || !link.isConnected) return;
           page.textContent = '第 ' + n + ' 页';
+          if (onPreview && reader.current.id && item.title?.trim()) {
+            const preview = el('button','text-btn outline-preview','预习');
+            preview.setAttribute('aria-label','预习 ' + link.title);
+            preview.onclick = () => { close(); onPreview(path,n); };
+            link.after(preview);
+          }
         } catch {
           link.disabled = true;
           link.title = '没有可用的文档内位置';
         }
       }
     }
-    function branch(items,parent,level) {
+    function branch(items,parent,level,prefix = '') {
       let count = 0;
       for (const item of items) {
         const title = item.title?.trim() || '未命名章节';
+        const path = item.title?.trim() ? (prefix ? prefix + separator : '') + title : prefix;
         const child = el('div','outline-children');
-        const hasChildren = item.items?.length && level < 60 && branch(item.items,child,level + 1);
+        const hasChildren = item.items?.length && level < 60 && branch(item.items,child,level + 1,path);
         if (filter && !hasChildren && !title.toLowerCase().includes(filter)) continue;
         const group = el('div','outline-group');
         const row = el('div','outline-row');
@@ -162,7 +171,7 @@ export function createBookmarks({reader, ask, toast}) {
         if (item.dest) {
           const page = el('span','outline-page');
           link.append(page);
-          labels.push({item, link, page});
+          labels.push({item, link, page, path});
         }
         link.title = title;
         if (hasChildren) {

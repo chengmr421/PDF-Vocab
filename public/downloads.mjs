@@ -11,9 +11,9 @@ export function download(name, text) {
   setTimeout(() => URL.revokeObjectURL(url), 30000);
 }
 
-export function exportWords(items) {
+export function exportWords(items,subset = false) {
   if (!items.length) return;
   const now = new Date();
   const date = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map(x => String(x).padStart(2, '0')).join('-');
-  download('PDF生词本-' + date + '.csv', recordsCsv(items));
+  download((subset ? 'PDF生词本-筛选-' : 'PDF生词本-') + date + '.csv', recordsCsv(items));
 }

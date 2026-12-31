@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="zh-CN" translate="no">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>词汇家族 · PDF 生词本</title>
+  <link rel="icon" href="./assets/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./dictionary.css">
+  <link rel="stylesheet" href="./families.css">
+  <script type="module" src="./family-page.mjs"></script>
+</head>
+<body class="families-page">
+  <header class="family-top">
+    <h1><img src="./assets/mark.svg" alt="" width="36" height="36">PDF 生词本</h1>
+    <a href="./">返回阅读</a>
+    <a href="./vocab.html">全部生词</a>
+  </header>
+  <main class="family-main">
+    <div class="family-title">
+      <h2>词汇家族</h2>
+      <span id="family-total"></span>
+      <p id="family-loading" role="status">正在读取本地词库…</p>
+    </div>
+    <section class="family-browser" aria-label="选择家族">
+      <div class="family-controls">
+        <label class="family-search"><svg aria-hidden="true"><use href="./assets/icons.svg#search"/></svg>
+          <input type="search" id="family-search" aria-label="搜索家族" placeholder="搜索单词或中文释义" autocomplete="off" spellcheck="false">
+        </label>
+        <div>
+          <select id="family-scope" aria-label="家族范围">
+            <option value="all">全部家族</option>
+            <option value="own">有学习记录</option>
+            <option value="basis">有基础可拓展</option>
+            <option value="finished">全部掌握</option>
+          </select>
+          <select id="family-sort" aria-label="家族排序">
+            <option value="auto">学习中优先</option>
+            <option value="low">掌握率升序</option>
+            <option value="high">掌握率降序</option>
+            <option value="size">家族规模</option>
+            <option value="hits">阅读频次</option>
+            <option value="az">字母顺序</option>
+          </select>
+        </div>
+      </div>
+      <div id="family-list" aria-label="词汇家族列表"></div>
+      <div class="family-pager">
+        <button id="family-prev" class="text-btn">上一页</button>
+        <span id="family-range"></span>
+        <button id="family-next" class="text-btn">下一页</button>
+      </div>
+    </section>
+    <section class="family-detail" aria-label="家族详情">
+      <button id="family-back" class="text-btn">‹ 家族列表</button>
+      <p id="family-empty" hidden>没有找到符合条件的词汇家族。</p>
+      <div id="family-detail-content" hidden>
+        <div class="family-overview">
+          <div>
+            <h3 id="family-name" lang="en"></h3>
+            <span id="family-subtitle"></span>
+          </div>
+          <button class="secondary" id="family-recap">快速回顾</button>
+        </div>
+        <div id="family-stats"></div>
+        <div class="family-view">
+          <button id="family-table" aria-pressed="true">成员列表</button>
+          <button id="family-graph" aria-pressed="false">构词图</button>
+          <span id="family-help"></span>
+        </div>
+        <div id="family-members"></div>
+      </div>
+      <div class="family-note">掌握率仅统计手动确认或复习达标的词。阅读推定单独显示，点击单词可查看完整释义。</div>
+    </section>
+  </main>
+  <div id="toast" role="status" hidden></div>
+</body>
+</html>

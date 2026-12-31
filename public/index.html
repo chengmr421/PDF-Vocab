@@ -7,6 +7,11 @@
   <link rel="icon" href="./assets/mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./style.css">
   <link rel="stylesheet" href="./dictionary.css">
+  <link rel="stylesheet" href="./known.css">
+  <link rel="stylesheet" href="./preview.css">
+  <link rel="stylesheet" href="./difficulty.css">
+  <link rel="stylesheet" href="./families.css">
+  <link rel="stylesheet" href="./appearance.css">
   <script type="module" src="./app.mjs"></script>
 </head>
 <body>
@@ -59,6 +64,9 @@
           </div>
           <button id="bookmarks" title="目录与书签" aria-label="目录与书签" aria-controls="marks-panel" aria-expanded="false" disabled><svg><use href="./assets/icons.svg#outline"/></svg><span>目录与书签</span></button>
           <button class="icon" id="fit" aria-label="适合宽度" title="适合宽度" disabled><svg><use href="./assets/icons.svg#fit"/></svg></button>
+          <button class="icon" id="appearance-toggle" title="阅读外观与夜间模式" aria-label="阅读外观" popovertarget="appearance">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18Z" fill="currentColor"/></svg>
+          </button>
           <button class="icon" id="focus" aria-label="专注阅读" title="专注阅读" aria-pressed="false"><svg><use href="./assets/icons.svg#expand"/></svg></button>
         </div>
       </div>
@@ -137,11 +145,18 @@
         <div id="entries"></div>
       </div>
       <footer>
+        <div class="study-tools">
+          <button id="open-difficulty" title="根据已掌握词库分析 PDF 阅读难度" aria-haspopup="dialog" disabled><svg aria-hidden="true"><use href="./assets/icons.svg#difficulty"/></svg>难度分析</button>
+          <button id="open-preview" aria-haspopup="dialog" disabled><svg aria-hidden="true"><use href="./assets/icons.svg#preview"/></svg>章节预习</button>
+          <a id="open-families" href="./families.html" target="_blank" rel="noopener"><svg aria-hidden="true"><use href="./assets/icons.svg#known"/></svg>词汇家族</a>
+          <button id="open-known" aria-haspopup="dialog"><svg aria-hidden="true"><use href="./assets/icons.svg#known"/></svg>已掌握词库<span id="known-count">统计中…</span></button>
+        </div>
         <a id="today-review" href="./vocab.html#review" target="_blank" rel="opener" hidden><svg aria-hidden="true"><use href="./assets/icons.svg#review"/></svg>今日复习<span id="today-count"></span><svg aria-hidden="true"><use href="./assets/icons.svg#next"/></svg></a>
         <div class="notes-actions">
           <a class="primary" id="all-words" href="./vocab.html" target="_blank" rel="opener" title="在新标签页打开生词本">全部生词<svg aria-hidden="true"><use href="./assets/icons.svg#open-tab"/></svg></a>
           <button class="secondary" id="export" disabled><svg><use href="./assets/icons.svg#download"/></svg>导出 CSV</button>
         </div>
+        <button type="button" class="text-btn" id="export-filtered" hidden>导出筛选结果 CSV</button>
         <div id="storage-status"><svg><use href="./assets/icons.svg#shield"/></svg><span>生词仅保存在当前浏览器</span></div>
       </footer>
     </aside>
@@ -159,10 +174,23 @@
   </template>
 
   <div id="drop" hidden><div><svg><use href="./assets/icons.svg#upload"/></svg>松开以打开 PDF 或文件夹</div></div>
+  <section id="appearance" class="sheet" popover aria-labelledby="appearance-title">
+    <div><h3 id="appearance-title">阅读外观</h3><button class="text-btn" id="reset-appearance">恢复默认</button></div>
+    <div id="theme-options" role="group" aria-label="阅读主题">
+      <button data-theme="day" aria-pressed="true"><span>Aa</span>日间</button>
+      <button data-theme="warm" aria-pressed="false"><span>Aa</span>护眼</button>
+      <button data-theme="night" aria-pressed="false"><span>Aa</span>夜间</button>
+    </div>
+    <label>PDF 页面颜色<input type="color" id="page-color" value="#ffffff"></label>
+    <label>亮度<input type="range" id="page-brightness" min="45" max="110" value="100" step="5"><output id="brightness-value" for="page-brightness">100%</output></label>
+    <label class="keep-label"><input type="checkbox" id="page-original">保留 PDF 原色</label>
+    <p>页面调色也会影响图片。查看图表时可保留原色。</p>
+  </section>
   <section id="card" class="sheet" role="dialog" aria-labelledby="card-heading" hidden>
     <div class="sheet-heading">
       <h2 id="card-heading">划词查询</h2>
       <span id="card-keys" hidden><kbd>↑</kbd><kbd>↓</kbd> 切换义项　<kbd>Ctrl</kbd> + <kbd>Enter</kbd> 收藏</span>
+      <button class="text-btn" id="compact-toggle" hidden aria-pressed="false">精简</button>
       <button class="icon" id="dismiss" title="关闭" aria-label="关闭查词卡片"><svg><use href="./assets/icons.svg#close"/></svg></button>
     </div>
     <form id="word-form" autocomplete="off" spellcheck="false">
@@ -174,7 +202,16 @@
         </div>
         <div id="od-matches" class="lemma-row" role="group" aria-label="单词原形"></div>
         <div id="pronunciations" hidden></div>
+        <section id="compact-result" aria-live="polite">
+          <div id="compact-ipa" class="phonetics"></div>
+          <p id="compact-gloss"></p>
+          <small id="compact-note"></small>
+        </section>
         <div class="lookup-meta"><span id="dictionary-result" role="status"></span><button type="button" id="show-pairs" class="text-btn" aria-controls="open-entries" hidden>收起例句</button><button type="button" id="online" class="text-btn" hidden>用 DeepL 翻译选文</button></div>
+        <details id="card-family" hidden>
+          <summary>词汇家族</summary>
+          <div class="family-card-body"></div>
+        </details>
         <nav id="od-nav" aria-label="按词性跳转"></nav>
         <div id="lookup-body" role="region" tabindex="0" aria-label="本地查词结果">
           <div id="choices" aria-label="可选释义"></div>
@@ -213,10 +250,177 @@
           <button type="button" class="text-btn" id="reload-record">放弃草稿，载入最新版本</button>
           <button type="button" class="text-btn" id="keep-draft">转为新增，保留草稿</button>
         </div>
-        <button type="submit" class="primary" id="save" aria-keyshortcuts="Control+Enter Meta+Enter"><svg><use href="./assets/icons.svg#plus"/></svg><span>加入生词本</span></button>
+        <div class="save-actions">
+          <button type="button" class="secondary" id="mark-known" hidden>标为已掌握</button>
+          <button type="submit" class="primary" id="save" aria-keyshortcuts="Control+Enter Meta+Enter"><svg><use href="./assets/icons.svg#plus"/></svg><span>加入生词本</span></button>
+        </div>
       </div>
     </form>
   </section>
+  <dialog id="difficulty" class="sheet" aria-labelledby="difficulty-heading">
+    <div class="sheet-heading">
+      <h2 id="difficulty-heading"><svg aria-hidden="true"><use href="./assets/icons.svg#difficulty"/></svg>PDF 难度分析</h2>
+      <span id="difficulty-filename" dir="auto"></span>
+      <button class="icon" id="difficulty-close" aria-label="关闭难度分析" data-close><svg aria-hidden="true"><use href="./assets/icons.svg#close"/></svg></button>
+    </div>
+    <div id="difficulty-empty" role="status">
+      <p id="difficulty-status"></p>
+      <progress id="difficulty-progress" aria-label="分析进度"></progress>
+      <button class="secondary" id="difficulty-retry" hidden>重新分析</button>
+    </div>
+    <div id="difficulty-body" hidden>
+      <section class="difficulty-overview" aria-labelledby="difficulty-scope" aria-live="polite">
+        <div class="difficulty-ring">
+          <div><strong id="difficulty-coverage"></strong><span>熟词覆盖率</span></div>
+        </div>
+        <div class="difficulty-summary">
+          <div class="difficulty-line">
+            <h3 id="difficulty-scope" dir="auto"></h3>
+            <span id="difficulty-level" class="difficulty-level"></span>
+          </div>
+          <p class="difficulty-counts"><span><b id="difficulty-tokens"></b> 英文词次</span><span><b id="difficulty-heads"></b> 个不同词头</span><span>平均每页 <b id="difficulty-average"></b> 个潜在新词</span></p>
+          <div class="difficulty-legend">
+            <div>已掌握<strong id="difficulty-known"></strong><small id="difficulty-known-tokens"></small></div>
+            <div>学习中<strong id="difficulty-learning"></strong><small id="difficulty-learning-tokens"></small></div>
+            <div>潜在新词<strong id="difficulty-fresh"></strong><small id="difficulty-fresh-tokens"></small></div>
+          </div>
+        </div>
+      </section>
+      <p id="difficulty-note"></p>
+      <div class="difficulty-columns">
+        <section aria-labelledby="difficulty-compare">
+          <div class="difficulty-line">
+            <h3 id="difficulty-compare">章节对比</h3>
+            <span id="difficulty-pages"></span>
+          </div>
+          <div class="difficulty-table">
+            <div class="difficulty-row difficulty-labels"><span>分析范围</span><span>熟词覆盖率</span><span>新词</span><span>难度</span></div>
+            <button class="difficulty-row" id="difficulty-whole"></button>
+            <div id="difficulty-chapters"></div>
+          </div>
+          <p id="difficulty-chapter-hint"></p>
+        </section>
+        <section class="difficulty-plan" aria-labelledby="difficulty-priority">
+          <div class="difficulty-line">
+            <h3 id="difficulty-priority">优先预习</h3>
+            <select id="difficulty-limit" aria-label="优先预习词数" autocomplete="off">
+              <option value="10">前 10 词</option><option value="20">前 20 词</option><option value="50" selected>前 50 词</option>
+            </select>
+          </div>
+          <p id="difficulty-gain"></p>
+          <ol id="difficulty-top" tabindex="0" aria-label="按出现次数排列的潜在新词"></ol>
+          <button class="primary" id="difficulty-start"></button>
+        </section>
+      </div>
+      <details id="difficulty-method">
+        <summary>难度是怎么算的？</summary>
+        <p>熟词覆盖率 = 已掌握词次 ÷ 全部英文词次。已掌握包括阅读推定、手动确认和复习掌握。「学习中」包含需巩固的词，其余为潜在新词。已收藏的短语不重复计数。</p>
+        <p>按未取整的覆盖率估算词汇难度。达到 98% 为轻松，95% 为适中，90% 为较难，低于 90% 为困难。分级仅供选书参考，未评估语法和专业知识。</p>
+        <p>每页新词数只统计有英文的页面，同一词头在同一页只算一次。人名、页眉等也可能计入。分析只在本机进行，不会推进阅读进度。</p>
+      </details>
+    </div>
+  </dialog>
+  <dialog id="preview" class="sheet" aria-labelledby="preview-heading">
+    <div class="sheet-heading">
+      <h2 id="preview-heading"><svg aria-hidden="true"><use href="./assets/icons.svg#preview"/></svg>章节预习</h2>
+      <span id="preview-filename" dir="auto"></span>
+      <button class="icon" aria-label="关闭章节预习" data-close><svg aria-hidden="true"><use href="./assets/icons.svg#close"/></svg></button>
+    </div>
+    <div class="preview-controls">
+      <select id="preview-chapter" aria-label="选择预习章节" autocomplete="off" disabled></select>
+      <form id="preview-pages" hidden>
+        <label>第 <input type="number" id="preview-from" aria-label="起始页" min="1" required></label>
+        <label>至 <input type="number" id="preview-to" aria-label="结束页" min="1" required> 页</label>
+        <button class="secondary">提取单词</button>
+      </form>
+      <label class="search"><svg aria-hidden="true"><use href="./assets/icons.svg#search"/></svg><input id="preview-query" type="search" aria-label="搜索预习单词" placeholder="搜索单词" title="可搜索原文中的词形" spellcheck="false" autocomplete="off"></label>
+    </div>
+    <div id="preview-status" role="status"></div>
+    <div id="preview-body" hidden>
+      <section class="preview-section" id="preview-fresh" aria-labelledby="preview-new-heading">
+        <div class="preview-subhead">
+          <h3 id="preview-new-heading">待预习<span id="preview-count"></span></h3>
+          <label class="keep-label"><input type="checkbox" id="preview-all" autocomplete="off">全选本页</label>
+          <label class="keep-label" id="foundation-filter" title="只看已有熟词或阅读推定同族词的新词"><input type="checkbox" id="preview-foundation" autocomplete="off">已有词汇基础 <span id="foundation-count"></span></label>
+          <select id="preview-order" aria-label="预习排序"><option value="freq">出现次数</option><option value="text">原文顺序</option><option value="az">字母顺序</option></select>
+        </div>
+        <div class="preview-scroll" id="preview-list" tabindex="0" aria-label="待预习单词"></div>
+        <div class="preview-pager" id="preview-pager" hidden>
+          <button class="icon" aria-label="上一页待预习单词"><svg aria-hidden="true"><use href="./assets/icons.svg#prev"/></svg></button><span></span>
+          <button class="icon" aria-label="下一页待预习单词"><svg aria-hidden="true"><use href="./assets/icons.svg#next"/></svg></button>
+        </div>
+      </section>
+      <section class="preview-section" id="preview-review" aria-labelledby="preview-saved-heading">
+        <div class="preview-subhead">
+          <h3 id="preview-saved-heading"><svg aria-hidden="true"><use href="./assets/icons.svg#bookmark"/></svg>已在生词本<span id="preview-saved-count"></span></h3>
+          <button id="preview-practice" class="text-btn" disabled title="用本章原句练习筛选出的已收藏词，包含从其他书收藏的词">用本章原句练习</button>
+        </div>
+        <div class="preview-scroll" id="preview-saved" tabindex="0" aria-label="本章已收藏的生词"></div>
+        <div class="preview-pager" id="preview-saved-pager" hidden>
+          <button class="icon" aria-label="上一页已收藏单词"><svg aria-hidden="true"><use href="./assets/icons.svg#prev"/></svg></button><span></span>
+          <button class="icon" aria-label="下一页已收藏单词"><svg aria-hidden="true"><use href="./assets/icons.svg#next"/></svg></button>
+        </div>
+      </section>
+    </div>
+    <div class="preview-actions">
+      <button class="text-btn" id="preview-clear" disabled>已选 0 词</button>
+      <button class="secondary" id="preview-known" disabled><svg aria-hidden="true"><use href="./assets/icons.svg#check"/></svg>标为已掌握</button>
+      <button class="primary" id="preview-add" disabled><svg aria-hidden="true"><use href="./assets/icons.svg#plus"/></svg>加入生词本</button>
+    </div>
+  </dialog>
+  <dialog id="known" class="sheet" aria-labelledby="known-heading">
+    <div class="sheet-heading">
+      <h2 id="known-heading"><svg aria-hidden="true"><use href="./assets/icons.svg#known"/></svg>已掌握词库</h2>
+      <button id="recount-known" class="text-btn"><svg aria-hidden="true"><use href="./assets/icons.svg#refresh"/></svg>重新回溯</button>
+      <button class="icon" aria-label="关闭已掌握词库" data-close><svg aria-hidden="true"><use href="./assets/icons.svg#close"/></svg></button>
+    </div>
+    <div class="known-overview">
+      <div class="known-totals" role="group" aria-label="按掌握来源筛选">
+        <button data-kind="" aria-pressed="true">全部掌握<strong>—</strong></button>
+        <button data-kind="reading" aria-pressed="false">阅读推定<strong>—</strong></button>
+        <button data-kind="review" aria-pressed="false">复习确认<strong>—</strong></button>
+        <button data-kind="manual" aria-pressed="false">手动确认<strong>—</strong></button>
+      </div>
+      <p id="known-status" role="status">正在读取已掌握词库…</p>
+      <div class="known-tabs" role="group" aria-label="词库视图">
+        <button data-view="words" aria-pressed="true">词汇明细</button>
+        <button data-view="suspect" aria-pressed="false">疑似未掌握<span id="suspect-count"></span></button>
+        <button data-view="chapters" aria-pressed="false">章节与回溯<span id="known-alert" hidden></span></button>
+        <button data-view="exclude" aria-pressed="false">已排除</button>
+      </div>
+    </div>
+    <section id="known-vocabulary" aria-label="掌握词汇">
+      <div id="quiz-tools" hidden>
+        <p>先测疑似词，再从阅读推定词中随机补足。今天测过的词会跳过。</p>
+        <select id="quiz-size" aria-label="抽测数量"><option value="10">10 词</option><option value="20">20 词</option></select>
+        <button id="quiz-start" class="primary">今日抽测</button>
+      </div>
+      <div class="known-controls">
+        <label class="search"><svg aria-hidden="true"><use href="./assets/icons.svg#search"/></svg><input id="known-search" type="search" placeholder="搜索英文单词" aria-label="搜索已掌握单词" autocomplete="off"></label>
+        <select id="known-book" aria-label="按出现书籍筛选"><option value="">全部书籍</option></select>
+        <label class="keep-label"><input id="known-frequent" type="checkbox" autocomplete="off">出现 ≥ 3 次</label>
+        <button id="known-export" class="icon" title="导出筛选结果 CSV" aria-label="导出已掌握词汇 CSV"><svg aria-hidden="true"><use href="./assets/icons.svg#download"/></svg></button>
+      </div>
+      <div class="known-scroll" id="known-scroll" tabindex="0">
+        <table id="known-table">
+          <thead><tr><th scope="col"><button id="sort-known">单词</button></th><th scope="col">来源</th><th scope="col"><button id="sort-hits">出现次数 ↓</button></th><th scope="col">涉及书籍</th><th scope="col">查词</th><th scope="col">操作</th></tr></thead>
+          <tbody id="known-rows"></tbody>
+        </table>
+        <p id="known-empty" hidden></p>
+      </div>
+      <div class="known-pages">
+        <span id="known-matches"></span>
+        <button class="icon" id="known-prev" aria-label="上一组单词"><svg aria-hidden="true"><use href="./assets/icons.svg#prev"/></svg></button>
+        <span id="known-page"></span>
+        <button class="icon" id="known-next" aria-label="下一组单词"><svg aria-hidden="true"><use href="./assets/icons.svg#next"/></svg></button>
+      </div>
+    </section>
+    <section id="known-chapters" class="known-scroll" aria-label="按章统计" hidden>
+      <p>每章从章首统计到最靠后的收藏处。读完后可补齐整章，跳读的章节可单独排除。已有生词仍按复习状态判断。</p>
+      <div id="known-issues"></div>
+      <div id="known-sources"></div>
+    </section>
+  </dialog>
   <dialog id="folder-dialog" class="sheet" aria-labelledby="folder-heading">
     <div class="sheet-heading">
       <h2 id="folder-heading"><svg aria-hidden="true"><use href="./assets/icons.svg#folder"/></svg><span id="folder-name" dir="auto"></span></h2>
@@ -240,6 +444,26 @@
       <svg aria-hidden="true"><use href="./assets/icons.svg#next"/></svg>
     </button>
   </template>
+  <dialog id="known-quiz" class="sheet" aria-labelledby="quiz-title">
+    <div class="sheet-heading">
+      <h2 id="quiz-title">熟词自测</h2>
+      <button class="icon" aria-label="关闭熟词自测" data-close><svg><use href="./assets/icons.svg#close"/></svg></button>
+    </div>
+    <div class="quiz-body">
+      <p id="quiz-progress" role="status"></p>
+      <h3 id="quiz-word" lang="en"></h3>
+      <p id="quiz-hint"></p>
+      <p id="quiz-answer" hidden></p>
+      <div id="quiz-actions">
+        <button id="quiz-skip" class="text-btn">跳过</button>
+        <button id="quiz-reveal" class="primary">查看释义</button>
+        <button id="quiz-miss" class="secondary" hidden>没想起</button>
+        <button id="quiz-pass" class="primary" hidden>认识</button>
+        <button id="quiz-finish" class="primary" data-close hidden>返回词库</button>
+      </div>
+      <p id="quiz-error" role="alert"></p>
+    </div>
+  </dialog>
   <dialog id="history" class="sheet" aria-labelledby="history-heading">
     <div class="sheet-heading"><h2 id="history-heading"><svg><use href="./assets/icons.svg#history"/></svg>最近阅读</h2><button class="icon" aria-label="关闭" data-close><svg><use href="./assets/icons.svg#close"/></svg></button></div>
     <div id="recent-list"></div>
@@ -282,6 +506,7 @@
       <p>点击「打开 PDF」或把文件拖入窗口。向下滚动即可连续阅读。工具栏显示当前页，可用 ← / → 定位相邻页，或输入页码按回车跳转。点击缩放比例可切换显示方式。按 Esc 退出专注阅读。</p>
       <p>点击「打开文件夹」或将文件夹拖入阅读区，按文件名或子文件夹名搜索，点击列表中的 PDF 即可阅读。再次点击文件夹按钮可切换文档或更换文件夹。刷新网页后需要重新选择文件夹。</p>
       <p>按 Ctrl+F 或点击阅读工具栏的放大镜搜索整本 PDF。刚划完词时按 Ctrl+F 可直接查找选文。点击匹配计数可查看各页上下文。按 Enter 跳到下一处，Shift+Enter 回到上一处。取消「全词匹配」可搜索单词的一部分。没有文字层的扫描页需要先做 OCR。</p>
+      <p>点工具栏的半明半暗圆形图标切换日间、护眼与夜间主题。可调整 PDF 底色和亮度，勾选「保留 PDF 原色」可查看图片原色。</p>
       <h3>继续阅读与书签</h3>
       <p>重新启动时自动打开上次的 PDF，恢复页内位置和缩放。点击「最近阅读」切换文档、移除记录或调整保存方式。点击「目录与书签」会先显示 PDF 目录和对应页码。选择章节可跳转，切换到「我的书签」可保存当前阅读位置。</p>
       <h3>查词与收藏</h3>
@@ -289,12 +514,28 @@
       <p>章节按 PDF 目录自动填写，也可以自行修改。在生词本或「全部生词」中先选书籍，再选章节。点击来源可打开对应 PDF，高亮原句和所选词。按 Esc 清除定位。找不到副本时请重新选择原文件。</p>
       <p>双击单词或拖选短语即可查词。查询框保留所选拼写，释义上方显示原形。比如选中 excused，新收藏和 CSV 会保存 excuse，PDF 原句仍保留 excused。一个词形可能对应多个原形，如 leaves 可选 leaf 或 leave。请按原句切换，并核对保存按钮上的单词。没有识别出原形时，按输入的拼写保存。</p>
       <p>自定义释义优先显示。内置词典先查 Open Dictionary 的原词和原形，找不到释义时再用 ECDICT。划词默认选中「收藏全部释义」，按词性合并中文短译，包括生僻义。点选单条或手动编辑后，点击「加入生词本」或按 Ctrl+Enter 保存。详细解释和双语例句仅供查阅。点击已收藏的单词可再次查词和编辑。扫描页需要先做 OCR，也可以手动添加。</p>
+      <p>划词时点「精简」只看音标和核心释义。精简显示会保留当前收藏选择，需要逐项核对时点「展开完整词典」。</p>
+      <h3>PDF 难度分析</h3>
+      <p>点击侧栏「难度分析」，按个人熟词记录估算全文和各章的熟词覆盖率。点章节切换范围，选择优先预习词数，可查看掌握这些词后预计能覆盖多少原文。点击预习按钮后可调整勾选，确认前不会收藏或修改熟词记录。</p>
+      <h3>词汇家族</h3>
+      <p>在完整查词卡展开「词汇家族」，点单词查看释义，勾选其他成员后可批量收藏或确认已掌握。当前词仍用卡片底部按钮收藏，保留原句和页码。</p>
+      <p>从侧栏打开家族管理页，可搜索单词或中文、查看构词图和出现过的书籍。每个词独立复习，阅读推定单列，快速回顾不会改变复习进度。</p>
+      <h3>章节预习</h3>
+      <p>点击侧栏「章节预习」或 PDF 目录里章节旁的「预习」。选整章包含下属小节，也可按页码提取。待预习列表已排除熟词和已收藏的词。已收藏的词单独列出，沿用保存的释义。勾选后可批量标为已掌握或加入生词本。预习收藏不推进阅读统计。</p>
+      <p>勾选「已有词汇基础」可筛出有熟词或阅读推定同族词的新词。点击提示打开构词图。筛选前的勾选会保留。</p>
+      <p>在「已在生词本」点「用本章原句练习」，可用这章的例句练习从其他书收藏的词。在「智能复习 → 跨书语境」可收集最近阅读的原句，按出现位置选书和章节，核对后对照其他语境。跨书练习只记历史。</p>
       <h3>复习生词</h3>
-      <p>打开侧栏底部的「今日复习」或「全部生词」里的「智能复习」。可按 PDF 和章节筛选，选择英译中、中译英、拼写测试或原句填空。没有可用原句时会改为拼写。核对答案后按 1–4 或点击按钮评分，每题都会保存。想随时加练，可选择不改动计划的「自由练习」。</p>
+      <p>打开侧栏「已掌握词库」查看自动统计的熟词。软件会按章回溯可读取的旧 PDF，章首至最靠后收藏之间未加入生词本的单词计入阅读推定。可在「章节与回溯」补齐已读完的章节、排除跳读章节或查看未能定位的记录。无目录时默认全文按一章处理，可以手动填写各章起始页。划词后也可手动确认已掌握。</p>
+      <p>打开「今日复习」或「全部生词」里的「智能复习」。FSRS 默认目标保持率为 90%，每天最多新学 20 条，复习目标 50 次。点「FSRS 设置」可调整，点「到期预测」查看未来 7 天和 30 天的安排。积压时默认减少新词，阅读收藏不受限制。</p>
+      <p>「疑似未掌握」列出主动查词满 3 次或自测未通过的熟词。可单独自测，也可每天随机抽测 10 或 20 词。通过后重新计算查词提醒。自测不会修改正式复习计划。</p>
+      <p>选「混合复习」可按掌握状态轮换题型。新词可按收藏时间、阅读次数、查词次数或出现书籍数排序。误评分后，在下一题或本轮结果页点「撤销评分」即可重新作答。</p>
+      <p>可按 PDF 和章节筛选，选择英译中、中译英、拼写测试或原句填空。没有可用原句时会改为拼写。按 1–4 自评。看了答案才想起选「忘记」，独立想起但费力选「困难」，正常想起选「认识」，几乎不用思考选「熟练」。</p>
+      <p>正式复习累计遗忘 8 次后会自动加入「顽固生词本」，继续正常复习。点「全部生词」中的单词可查看历史和阅读统计、重读原文或更换复习例句。自由练习和顽固专项只记历史。查词、阅读次数和答题用时不改变复习间隔。</p>
       <p>阅读工具栏的荧光笔可一键开关生词高亮。黄色表示学习中，橙色表示需要巩固，绿色表示已掌握。点击旁边的箭头可以隐藏已掌握的词，或关闭词典变形匹配。高亮不修改原 PDF。</p>
       <p>点击右上角的「隐藏生词本」可扩大 PDF 阅读区，点击同一位置的「显示生词本」可恢复侧栏。窄窗口下点击右上角的书签图标打开生词本。</p>
       <p>点击生词本底部的「全部生词」，可在新标签页查看所有收藏。两处生词列表都会显示词典收录的音标。点击「全部生词」中的单词，可查看全部释义。点击「隐藏中文释义」后，点击任一行的「查看释义」就能单独核对这个词。点击「显示中文释义」可恢复全部释义。</p>
       <h3>本地保存</h3>
+      <p>搜索或筛选后可用「导出筛选结果 CSV」只下载当前结果。「导出 CSV」仍下载全表，两种导出都包含完整释义。</p>
       <p>默认在本机浏览器保存 PDF 副本。打开文件前取消勾选可改为关联原文件，浏览器可能需要重新授权。PDF 及书签不会上传。生词、复习进度和自定义词库保存在当前浏览器的 IndexedDB 中。清除站点数据或关闭无痕窗口可能丢失记录，请定期导出生词。CSV 不含复习进度。</p>
       <button class="secondary" id="open-sample">打开示例 PDF</button>
     </div>

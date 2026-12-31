@@ -2,7 +2,7 @@
 #open-review { gap: 7px; padding-inline: 14px }
 #review-count { color: var(--deep); background: #fff; border-radius: 12px; padding: 1px 7px; font-size: 12px }
 #open-review:disabled #review-count { display: none }
-#review { width: 532px; max-height: min(820px, calc(100dvh - 24px)) }
+#review { width: 580px; max-height: min(850px, calc(100dvh - 24px)) }
 #review[open] { display: flex; flex-direction: column }
 #review::backdrop { backdrop-filter: blur(7px) }
 /* Don't let the word list give away a translation, even without blur support. */
@@ -11,11 +11,11 @@ body:has(#review[open] #review-card:not([hidden])) #word-rows { visibility: hidd
 #change-review { margin-left: auto; margin-right: 13px }
 #review-body { padding: 22px 25px 25px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; overflow-wrap: anywhere }
 .review-plan { display: flex; gap: 3px; padding: 4px; background: #eff4f2; border-radius: 11px }
-.review-plan button { flex: 1; padding: 8px 4px; color: #526760; font-size: 14px }
+.review-plan button { flex: 1; padding: 8px 4px; color: #526760; font-size: 14px; white-space: normal; gap: 4px }
 .review-plan button[aria-pressed=true] { background: white; color: var(--deep); font-weight: 650; box-shadow: 0 1px 5px #12352a17 }
 #scheduled-count { font-variant-numeric: tabular-nums }
 #plan-note,#result-summary,#cloze-info { font-size: 13px; margin-top: 10px; color: #60766f; line-height: 1.7 }
-.review-filters { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr) 92px; gap: 12px; margin: 20px 0 }
+.review-filters { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr) 92px; gap: 12px; margin: 14px 0 }
 @media (max-width:480px) {
   .review-filters { grid-template-columns: minmax(0,1fr) 84px }
   .review-filters label:first-child { grid-column: 1/-1 }
@@ -25,7 +25,7 @@ body:has(#review[open] #review-card:not([hidden])) #word-rows { visibility: hidd
 .review-filters select { display: block; width: 100%; height: 40px; cursor: pointer; background: white; border: 1px solid #d6e2de; border-radius: 8px; padding: 0 9px; font-weight: 400; margin-top: 7px; text-overflow: ellipsis }
 #review-modes { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; border: 0; padding: 0; margin: 0; min-width: 0 }
 #review-modes legend { margin: 0 0 8px; padding: 0 }
-#review-modes label { display: grid; grid-template-columns: 17px minmax(0,1fr); align-items: center; gap: 4px 7px; border-radius: 10px; padding: 13px 14px; border: 1px solid #dce6e3; cursor: pointer }
+#review-modes label { display: grid; grid-template-columns: 17px minmax(0,1fr); align-items: center; gap: 4px 7px; border-radius: 10px; padding: 10px 12px; border: 1px solid #dce6e3; cursor: pointer }
 #review-modes strong { font-size: 15px; font-weight: 600 }
 #review-modes label:hover { border-color: #7ebda9 }
 #review-modes label:has(:checked) { border-color: #22977b; background: #effaf5; color: var(--deep) }
@@ -33,7 +33,8 @@ body:has(#review[open] #review-card:not([hidden])) #word-rows { visibility: hidd
 #review-modes input { accent-color: var(--accent); width: 15px; height: 15px; margin: 0 }
 #review-modes label:has(:focus-visible),.review-filters select:focus-visible,#review-input:focus { outline: 2px solid #58b79e; outline-offset: 1px }
 #begin-review,#reveal-answer { height: 44px; width: 100%; font-size: 15px }
-#begin-review { margin-top: 23px }
+.review-start { position: sticky; bottom: -1px; background: white; padding-top: 14px; box-shadow: 0 24px white, 0 -7px 10px white }
+#review-body:has(#review-setup:not([hidden])) { scroll-padding-bottom: 80px }
 #review-error { color: var(--red); font-size: 13px; margin-top: 10px }
 .review-context { display: flex; align-items: center; justify-content: space-between; color: var(--deep); font-size: 13px; font-weight: 550 }
 #review-position { color: #667d74; font-variant-numeric: tabular-nums }
@@ -68,8 +69,9 @@ body:has(#review[open] #review-card:not([hidden])) #word-rows { visibility: hidd
 .grade-grid > * { display: flex; flex-direction: column; align-items: center; justify-content: center; border-radius: 9px; padding: 10px 0; font-size: 15px; font-weight: 600; gap: 2px }
 .grade-grid small { font-weight: 400; font-size: 12px }
 .grade-grid > :first-child { background: #fff0ed; color: #a54135 }
-.grade-grid > :nth-child(2) { background: #fff4df; color: #8a540e }
-.grade-grid > :nth-child(3) { background: #eaf4fe; color: #245e8b }
+.grade-grid > :nth-child(2) { background: #ffebd7; color: #9a440d }
+.grade-grid > :nth-child(3) { background: #fff6cc; color: #715809 }
+.grade-grid .judgment { font-size: 11px; white-space: normal; text-wrap: balance; line-height: 1.45; margin: 2px 0 4px }
 .grade-grid > :last-child { background: #e0f5eb; color: var(--deep) }
 .grade-grid button:hover { box-shadow: inset 0 0 0 1px currentColor }
 .grade-grid button:disabled { opacity: .55 }
@@ -80,6 +82,39 @@ body:has(#review[open] #review-card:not([hidden])) #word-rows { visibility: hidd
 #result-grades > div { font-size: 22px }
 .result-actions { display: flex; gap: 10px }
 .result-actions button { flex: 1; height: 42px }
+.today-panel { background: #f2f8f5; border: 1px solid #dcece5; border-radius: 12px; padding: 12px 17px 9px; margin-bottom: 16px; color: #244f42 }
+.today-head,.today-stats,.plan-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px }
+.today-head small { margin-left: 5px; font-weight: 400; color: #60766f }
+#edit-plan { gap: 4px; font-size: 13px; padding: 3px 0 }
+.today-stats { padding: 10px 0 12px }
+.today-stats div { flex: 1; font-size: 12px; color: #536c63 }
+.today-stats div + div { border-left: 1px solid #d9e9e0; padding-left: 5% }
+.today-stats strong { display: block; font-size: 19px; line-height: 1.4; margin-top: 2px; font-variant-numeric: tabular-nums; color: #145b48 }
+#forecast { border-top: 1px solid #d9e9e0; padding-top: 9px }
+#forecast summary,#review-history summary { cursor: pointer; color: var(--deep); font-weight: 600; font-size: 13px }
+#forecast-total,#history-count { margin-left: 9px; font-weight: 400; font-size: 12px; color: #516961 }
+#forecast-bars { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); row-gap: 9px; margin-top: 12px; font-size: 13px; font-variant-numeric: tabular-nums }
+#forecast-range { display: block; margin: 7px auto 0; font-size: 12px }
+#forecast-bars div { display: flex; flex-direction: column; align-items: center; justify-content: end }
+#forecast-bars i { background: #309983; border-radius: 4px 4px 0 0; width: 50%; margin-block: 4px }
+#forecast-bars small { color: #516961; font-size: 11px }
+#forecast p,#plan-settings p,#example-form p { font-size: 12px; color: #586f68; margin-top: 7px; line-height: 1.6 }
+#example-credit:empty { display: none }
+#load-note { font-size: 12px; color: #88501a; margin-bottom: 8px }
+#plan-settings,#example-form { padding: 16px; border-radius: 11px; border: 1px solid #c9ddd5; margin-bottom: 16px }
+#review-setup:has(#plan-settings:not([hidden])) > :is(.review-plan,#plan-note,#new-order-field,#context-note,.review-filters,#review-modes,#cloze-info,.review-start) { display: none }
+.plan-fields { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px }
+.plan-fields label,#example-form label { font-size: 13px; font-weight: 550; color: #344f46 }
+.plan-fields input,.plan-fields select,#example-form select,#example-text {
+  display: block; width: 100%; background: white; border: 1px solid #cfded8; border-radius: 7px; font-size: 14px;
+  font-weight: 400; padding: 8px; margin-top: 6px; text-overflow: ellipsis
+}
+.plan-fields :focus,#example-form :focus { outline: 2px solid #58b79e }
+.reduce { display: flex; align-items: center; margin: 14px 0 5px; gap: 6px; font-size: 13px }
+.reduce input { accent-color: var(--accent); margin: 0 }
+.plan-actions { justify-content: end; gap: 20px; margin-top: 15px }
+#plan-settings #settings-error,#example-form #example-error,#leech-notice { color: var(--red) }
+#leech-notice { font-size: 13px; margin: -8px 0 14px }
 @media (max-width:630px) {
   .list-title { flex-wrap: wrap; gap: 8px }
   .list-title h1 { width: 100% }
@@ -96,8 +131,47 @@ body:has(#review[open] #review-card:not([hidden])) #word-rows { visibility: hidd
   .grade-grid small { font-size: 11px }
   #review-answer { padding: 12px }
   .result-actions button { padding-inline: 7px }
+  .today-panel { padding: 10px 11px 9px; margin-bottom: 12px }
+  .today-stats strong { font-size: 16px }
+  .today-stats div + div { padding-left: 3% }
+  .review-plan button { font-size: 13px; padding: 8px 2px }
+  .review-plan button:first-child { flex: 1.25 }
+  .grade-grid button { padding-inline: 2px }
+  .grade-grid .judgment { min-height: 32px; display: flex; align-items: center }
+  #plan-settings { padding: 12px }
+  .plan-fields { gap: 10px }
 }
 @media (max-width:370px) {
   #review-modes small,#open-review > svg { display: none }
   #review-body { padding: 14px 12px }
+  .review-plan button { font-size: 12px }
+  .today-head small { display: none }
+  .plan-fields label { font-size: 12px }
+  .plan-fields select { padding-inline: 3px }
+  .today-stats strong { font-size: 14px }
+}
+/* Context practice, prompt mixing and scheduling controls */
+#review .sheet-heading { gap: 10px }
+#undo-grade { margin-left: auto }
+#undo-grade:not([hidden]) ~ #change-review { margin: 0 5px }
+#review-modes label:last-child { grid-column: 1/-1; grid-template-columns: 17px auto 1fr }
+#review-modes label:last-child small { grid-column: auto; justify-self: end }
+#new-order-field, #context-note { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; color: #344f46; font-weight: 600 }
+#new-order-field { margin: -5px 0 16px }
+#new-order { background: white; border: 1px solid #d6e2de; height: 35px; padding: 0 7px; border-radius: 8px; font-weight: 400 }
+#order-note,#context-note { color: var(--sub); font-size: 12px; font-weight: 400 }
+#context-note { margin-top: 10px; background: #f3f8f6; border-radius: 8px; padding: 9px 12px }
+#context-progress { flex: 1; min-width: 110px; overflow-wrap: anywhere }
+#contrast { margin-top: 12px; border-top: 1px solid #d6e7e0; padding-top: 10px }
+#contrast summary { font-size: 13px; cursor: pointer; font-weight: 600; color: var(--deep) }
+#contrast p { margin-top: 10px; line-height: 1.55; white-space: pre-wrap }
+#contrast small,#contrast strong { display: block }
+#contrast small { color: #58746a }
+@media (max-width:535px) {
+  .review-plan { display: grid; grid-template-columns: 1fr 1fr }
+  #review .sheet-heading { padding-inline: 12px 8px; gap: 7px }
+  #review-title svg { display: none }
+  #review #change-review, #undo-grade { font-size: 12px; margin-right: 0 }
+  #review-modes label:last-child { grid-template-columns: 17px 1fr }
+  #review-modes label:last-child small { grid-column: 2; justify-self: start }
 }

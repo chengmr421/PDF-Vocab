@@ -15,11 +15,14 @@
     <div class="brand"><img src="./assets/mark.svg" alt="" width="37" height="37">PDF 生词本</div>
     <span class="divider"></span>
     <a href="./" id="reader-link"><svg aria-hidden="true"><use href="./assets/icons.svg#back"/></svg>返回阅读</a>
+    <a href="./families.html" id="families-link" target="_blank" rel="noopener" title="词汇家族" aria-label="词汇家族"><svg aria-hidden="true"><use href="./assets/icons.svg#preview"/></svg><span>词汇家族</span></a>
+    <a href="./#known" id="known-link" target="_blank" rel="noopener" title="已掌握词库" aria-label="已掌握词库"><svg aria-hidden="true"><use href="./assets/icons.svg#known"/></svg><span>已掌握词库</span></a>
     <button class="secondary" id="export-words" disabled title="导出所有生词和完整释义"><svg aria-hidden="true"><use href="./assets/icons.svg#download"/></svg>导出 CSV</button>
   </header>
   <main>
     <div class="list-title">
       <h1>全部生词<span id="total" aria-live="polite">0 条</span></h1>
+      <button id="leech-filter" aria-pressed="false" title="只显示多次在正式复习中遗忘的词">顽固生词本 <span id="leech-count">0</span></button>
       <button id="toggle-definitions" class="secondary" aria-controls="word-rows">
         <svg aria-hidden="true"><use href="./assets/icons.svg#eye-off"/></svg><span>隐藏中文释义</span>
       </button>
@@ -35,7 +38,10 @@
           <select id="book-filter" aria-label="按书籍筛选" autocomplete="off"></select>
           <select id="chapter-filter" aria-label="按章节筛选" autocomplete="off"></select>
         </div>
-        <span id="matches" role="status" hidden></span>
+        <div id="match-actions" hidden>
+          <span id="matches" role="status" hidden></span>
+          <button id="export-filtered" class="text-btn" title="导出筛选结果及完整释义">导出筛选结果 CSV</button>
+        </div>
         <label class="order">
           <svg aria-hidden="true"><use href="./assets/icons.svg#order"/></svg>
           <select id="word-order" aria-label="排列顺序" autocomplete="off">
@@ -67,33 +73,84 @@
   <dialog class="sheet" id="review" aria-labelledby="review-title">
     <div class="sheet-heading">
       <h2 id="review-title"><svg aria-hidden="true"><use href="./assets/icons.svg#review"/></svg>智能复习</h2>
+      <button id="undo-grade" class="text-btn" title="撤销本轮上一题的评分" hidden>撤销评分</button>
       <button id="change-review" class="text-btn" hidden>调整练习</button>
       <button class="icon" id="close-review" aria-label="关闭智能复习"><svg aria-hidden="true"><use href="./assets/icons.svg#close"/></svg></button>
     </div>
     <div id="review-body">
       <section id="review-setup">
+        <section class="today-panel" aria-label="全词库今日进度">
+          <div class="today-head">
+            <strong>今日进度 <small>全词库</small></strong>
+            <button class="text-btn" id="edit-plan" aria-controls="plan-settings" aria-expanded="false">FSRS 设置 · <span id="retention-label"></span></button>
+          </div>
+          <div class="today-stats">
+            <div><span>复习次数</span><strong id="goal-progress"></strong></div>
+            <div><span>已学新词</span><strong id="new-progress"></strong></div>
+            <div><span>预计剩余</span><strong id="time-left"></strong></div>
+          </div>
+          <p id="load-note" hidden></p>
+          <details id="forecast">
+            <summary>到期预测 <span id="forecast-total"></span></summary>
+            <div id="forecast-bars" aria-label="未来七天到期量"></div>
+            <button class="text-btn" id="forecast-range" aria-controls="forecast-bars" aria-pressed="false">展开 30 天</button>
+            <p>从明天起，按每条记录的下一次到期日统计。未学新词和后续重复复习未计入。</p>
+          </details>
+        </section>
+        <form id="plan-settings" autocomplete="off" hidden>
+          <div class="plan-fields">
+            <label>目标记忆保持率<select id="retention">
+              <option value="0.8">80% · 泛读</option><option value="0.85">85% · 长期积累</option>
+              <option value="0.9">90% · 推荐</option><option value="0.95">95% · 备考</option>
+              <option value="0.97">97% · 强化</option>
+            </select></label>
+            <label>顽固生词阈值（次）<input id="leech-threshold" type="number" min="1" max="999" required></label>
+            <label>每日新词上限（条）<input id="new-limit" type="number" min="0" max="9999" required></label>
+            <label>每日复习目标（次）<input id="review-goal" type="number" min="1" max="9999" required></label>
+          </div>
+          <label class="reduce"><input id="auto-reduce" type="checkbox">今日复习量超出目标时，自动减少新词</label>
+          <p>保持率是希望下次复习时还能想起的概率。目标越高，复习越频繁。下次评分时按新目标安排，不改已有到期日。</p>
+          <p>新词上限不限制收藏，复习目标不限制到期题。</p>
+          <p>正式复习中累计忘记达到阈值会加入顽固生词本，继续正常复习。首次学习和短时重试不计入阈值。</p>
+          <div class="plan-actions"><button type="button" class="text-btn" id="cancel-plan">取消</button><button class="primary" id="save-plan">保存设置</button></div>
+          <p id="settings-error" role="alert" hidden></p>
+        </form>
         <div class="review-plan" role="group" aria-label="复习计划">
           <button id="scheduled" aria-pressed="true">今日待复习 <span id="scheduled-count"></span></button>
           <button id="practice" aria-pressed="false">自由练习</button>
+          <button id="leech-practice" aria-pressed="false">顽固专项 <span id="special-count"></span></button>
+          <button id="cross-practice" aria-pressed="false" title="从最近阅读的 PDF 里收集原句">跨书语境</button>
         </div>
         <p id="plan-note" role="status"></p>
+        <div id="context-note" hidden>
+          <span id="context-progress" role="status"></span>
+          <button id="scan-context" class="text-btn">重新收集</button>
+        </div>
         <div class="review-filters">
-          <label>来源<select id="review-source" autocomplete="off"></select></label>
+          <label><span id="review-source-label">来源</span><select id="review-source" autocomplete="off"></select></label>
           <label>章节<select id="review-chapter" autocomplete="off"></select></label>
           <label>每轮题数<select id="review-limit" autocomplete="off">
             <option value="10">10 条</option><option value="20" selected>20 条</option>
             <option value="50">50 条</option><option value="0">全部</option>
           </select></label>
         </div>
+        <label id="new-order-field">新词顺序
+          <select id="new-order" autocomplete="off">
+            <option value="recent">最近收藏优先</option><option value="hits">阅读次数多的优先</option>
+            <option value="queries">查词次数多的优先</option><option value="books">出现书籍多的优先</option>
+          </select>
+          <span id="order-note" role="status"></span>
+        </label>
         <fieldset id="review-modes">
           <legend>练习方式</legend>
           <label><input type="radio" name="review-mode" value="en" checked><strong>英译中</strong><small>看英文，回想中文释义</small></label>
           <label><input type="radio" name="review-mode" value="zh"><strong>中译英</strong><small>看释义，回想英文</small></label>
           <label><input type="radio" name="review-mode" value="spell"><strong>拼写测试</strong><small>根据释义拼写英文</small></label>
           <label><input type="radio" name="review-mode" value="cloze"><strong>原句填空</strong><small>补全 PDF 中的原句</small></label>
+          <label><input type="radio" name="review-mode" value="mixed"><strong>混合复习</strong><small>按掌握情况轮换翻译、拼写与填空</small></label>
         </fieldset>
         <p id="cloze-info" hidden>原句缺失或无法定位单词时，该题会改为拼写测试。</p>
-        <button class="primary" id="begin-review"></button>
+        <div class="review-start"><button class="primary" id="begin-review"></button></div>
       </section>
       <section id="review-card" hidden>
         <div class="review-context"><span id="review-kind"></span><span id="review-position"></span></div>
@@ -114,6 +171,7 @@
           <p id="answer-meaning" dir="auto"></p>
           <p id="answer-sentence" dir="auto"></p>
           <p id="answer-source" dir="auto"></p>
+          <details id="contrast" hidden><summary>对照其他语境与收藏释义</summary><div></div></details>
         </section>
         <div id="grading" hidden>
           <p id="grade-label"></p>
@@ -125,6 +183,7 @@
         <h3 id="result-title"></h3>
         <p id="result-summary"></p>
         <div class="grade-grid" id="result-grades"></div>
+        <p id="leech-notice" hidden></p>
         <div class="result-actions">
           <button class="secondary" id="end-review">返回生词本</button>
           <button class="primary" id="more-review"></button>
@@ -136,13 +195,38 @@
   <dialog class="sheet" id="word-detail" aria-labelledby="detail-title detail-term">
     <div class="sheet-heading">
       <h2 id="detail-title">全部释义</h2>
+        <a id="detail-family" href="./families.html" target="_blank" rel="noopener">词汇家族 ↗</a>
       <button class="icon" id="close-detail" type="button" aria-label="关闭全部释义" autofocus><svg aria-hidden="true"><use href="./assets/icons.svg#close"/></svg></button>
     </div>
     <div id="detail-scroll" tabindex="0">
       <h3 id="detail-term" dir="auto"></h3>
       <div class="phonetics" id="detail-phonetics"></div>
       <p id="detail-review"></p>
+      <section id="study-detail" aria-label="学习记录">
+        <div id="memory-stats"></div>
+        <p id="reading-stats"></p>
+        <p id="cloze-stats"></p>
+        <p id="detail-leech" hidden></p>
+        <details id="review-history">
+          <summary>复习历史 <span id="history-count"></span></summary>
+          <p id="history-note"></p>
+          <div id="history-list"></div>
+        </details>
+      </section>
       <div id="detail-original"></div>
+      <div class="study-actions">
+        <button class="text-btn" id="edit-example" aria-controls="example-form" aria-expanded="false">更换例句</button>
+        <button class="text-btn" id="practice-one">专项练习</button>
+      </div>
+      <p id="active-example" hidden></p>
+      <form id="example-form" hidden>
+        <label>复习例句<select id="example-options" aria-label="从收藏或词典选例句"></select></label>
+        <textarea id="example-text" rows="3" maxlength="2000" placeholder="输入包含这个词的例句，留空可恢复原句" aria-label="自定义复习例句"></textarea>
+        <p id="example-credit"></p>
+        <p>只用于这条收藏的练习，PDF 原句会保留。</p>
+        <div class="plan-actions"><button type="button" id="reset-example" class="text-btn">恢复原句</button><button class="primary" id="save-example">保存例句</button></div>
+        <p id="example-error" role="alert" hidden></p>
+      </form>
       <div id="detail-lemma" class="lemma-row"></div>
       <section id="saved-section">
         <h4>收藏释义</h4>

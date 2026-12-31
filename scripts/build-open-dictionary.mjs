@@ -7,7 +7,10 @@ import {pipeline} from 'node:stream/promises';
 import {fileURLToPath} from 'node:url';
 import {createGunzip, gzipSync} from 'node:zlib';
 import {keyOf, shardOf} from '../public/core.mjs';
+import {familyBuilder} from './family-index.mjs';
 
+const familiesOnly = process.argv.includes('--families-only');
+const families = familyBuilder();
 const root = fileURLToPath(new URL('../', import.meta.url));
 const src = join(root, 'tmp', 'pdf-vocab', 'sources');
 const dest = join(root, 'public', 'dictionary', 'open');
@@ -51,7 +54,7 @@ const meta = {
   core:0, common:0, rare:0, pairs:0
 };
 // Keep the original nested arrays, even when sense IDs repeat across groups.
-// Only the two explicit relation types below are suitable for the learner UI.
+// Rich lookup cards keep only synonym and antonym edges. The family index is a separate projection.
 function project(row) {
   const {entry_id, headword, study_notes, pos_groups} = row;
   if (row.schema_version !== meta.schema || row.headword_language.code !== 'en' ||
@@ -100,7 +103,10 @@ function indexEntry({headword, pos_groups}) {
 // gzip files stay under sources until BOTH checksums have been confirmed.
 const bins = new Map();
 function splitLine(line) {
-  const entry = project(JSON.parse(line));
+  const row = JSON.parse(line);
+  families.add(row);
+  const entry = project(row);
+  if (familiesOnly) return;
   indexEntry(entry);
   const id = shardOf(keyOf(entry.headword));
   if (!bins.has(id)) bins.set(id, {file:join(stage, id + '.jsonl'), buffer:''});
@@ -125,7 +131,23 @@ await pipeline(createReadStream(file), createGunzip({chunkSize:131072}), async s
   if (tail) splitLine(tail);
 });
 if (raw.digest('hex') !== pins['distribution.jsonl']) throw Error('解压数据 SHA-256 不符，未发布。');
-if (bins.size !== meta.shards || meta.count !== 84212) throw Error('分片或记录数量异常，未发布。');
+if ((!familiesOnly && bins.size !== meta.shards) || meta.count !== 84212) throw Error('分片或记录数量异常，未发布。');
+const rows = families.finish();
+const familyName = 'families.json.gz';
+writeFileSync(join(stage,familyName),gzipSync(JSON.stringify({version:1,source:meta.source,license:meta.license,rows}),{level:9}));
+console.log('词汇家族',rows.filter(row=>!row[1]).length,'组，成员',rows.length,'个');
+function copyNotices() {
+  for (const filename of ['NOTICE.txt','CC-BY-SA-4.0.txt']) {
+    copyFileSync(join(root,'scripts','open-dictionary',filename),join(dest,filename));
+  }
+}
+if (familiesOnly) {
+  mkdirSync(dest,{recursive:true});
+  copyNotices();
+  renameSync(join(stage,familyName),join(dest,familyName));
+  rmdirSync(stage);
+  process.exit(0);
+}
 console.log('解压数据 SHA-256 通过，压缩 ' + bins.size + ' 个分片。');
 let bytes = 0;
 for (const [id, bin] of bins) {
@@ -159,9 +181,7 @@ for (const [id, data] of routes) {
 }
 writeFileSync(join(stage,'meta.json'), JSON.stringify(meta, null, 2) + '\n');
 mkdirSync(join(dest,'index'), {recursive:true});
-for (const filename of ['NOTICE.txt','CC-BY-SA-4.0.txt']) {
-  copyFileSync(join(root, 'scripts', 'open-dictionary', filename), join(dest,filename));
-}
+copyNotices();
 // All output is deterministic for a fixed Node/zlib version. Publish metadata last.
 for (const id of bins.keys()) {
   const filename = id + '.json.gz';
@@ -169,6 +189,7 @@ for (const id of bins.keys()) {
   renameSync(join(stage,'index',filename), join(dest,'index',filename));
 }
 rmdirSync(join(stage,'index'));
+renameSync(join(stage,familyName),join(dest,familyName));
 renameSync(join(stage,'meta.json'), join(dest,'meta.json'));
 rmdirSync(stage);
 console.log(JSON.stringify(meta, null, 2), '\n分片字节数', bytes);

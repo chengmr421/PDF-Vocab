@@ -45,6 +45,10 @@ function ready() {
   if (open) {
     if (meta.version !== 'v2.0' || meta.count !== 84212 ||
         !['NOTICE.txt','CC-BY-SA-4.0.txt'].every(name => existsSync(join(dict, 'open', name)))) return false;
+    const families = JSON.parse(gunzipSync(readFileSync(join(dict, 'open', 'families.json.gz')),
+      {maxOutputLength: 4 * 1024 * 1024}));
+    if (families.version !== 1 || families.source !== meta.source || families.license !== meta.license ||
+        !Array.isArray(families.rows) || families.rows.length < 4800) return false;
   } else if (kind !== 'ecdict' || meta.count !== 769032) return false;
   // Verify the gzip checksums as well as the number of shards on a repair run.
   for (const folder of open ? ['open', 'open/index'] : ['']) {

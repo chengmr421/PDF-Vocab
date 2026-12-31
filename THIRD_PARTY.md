@@ -15,7 +15,7 @@
 
 [Open Dictionary v2.0](https://github.com/ahpxex/open-dictionary/releases/tag/v2.0) 由 ahpxex 发布。数据来自 [English Wiktionary](https://en.wiktionary.org/) 贡献者（CC BY-SA 4.0 / GFDL），由 [Wiktextract](https://github.com/tatuylonen/wiktextract) 提取。上游进行了词频筛选、结构重组和基于原释义的机器生成扩写。学习内容可能有误，请结合原句判断。
 
-本项目从 [distribution.jsonl.gz](https://github.com/ahpxex/open-dictionary/releases/download/v2.0/distribution.jsonl.gz) 中按[导出约定](https://github.com/ahpxex/open-dictionary/blob/v2.0/docs/export_contracts.md)选取英译简体中文的查词字段，规范化词键、分片压缩，保留源义项顺序、常用程度和例句归属。按词头和各词性分组中列出的词形建立反查索引。仅选取原有的近义词和反义词关系。`public/dictionary/open/` 内的衍生词库及 README、测试中引用的词典内容均按[知识共享署名–相同方式共享 4.0 国际许可协议](https://creativecommons.org/licenses/by-sa/4.0/)提供。分发时保留[署名和改动说明](scripts/open-dictionary/NOTICE.txt)以及[许可全文](scripts/open-dictionary/CC-BY-SA-4.0.txt)。其他词库授权另列如下。
+本项目从 [distribution.jsonl.gz](https://github.com/ahpxex/open-dictionary/releases/download/v2.0/distribution.jsonl.gz) 中按[导出约定](https://github.com/ahpxex/open-dictionary/blob/v2.0/docs/export_contracts.md)选取英译简体中文的查词字段，规范化词键、分片压缩，保留源义项顺序、常用程度和例句归属。按词头和各词性分组中列出的词形建立反查索引。查词分片仅选取原有的近义词和反义词关系。另从派生词及相关词关系中筛选符合构词规则的组合，结合常用词补充表、中文短译和构词标签，生成独立的词汇家族索引。`public/dictionary/open/` 内的衍生词库（含词汇家族索引）及 README、测试中引用的该词典内容均按[知识共享署名–相同方式共享 4.0 国际许可协议](https://creativecommons.org/licenses/by-sa/4.0/)提供。分发时保留[署名和改动说明](scripts/open-dictionary/NOTICE.txt)以及[许可全文](scripts/open-dictionary/CC-BY-SA-4.0.txt)。其他词库授权另列如下。
 
 以下 SHA-256 来自官方 [SHA256SUMS.txt](https://github.com/ahpxex/open-dictionary/releases/download/v2.0/SHA256SUMS.txt)。
 
@@ -50,6 +50,10 @@
 
 - 美式英语数据源自 [cmudict-ipa](https://github.com/lingz/cmudict-ipa)、CMUdict 以及 [syllabify](https://github.com/kylebgorman/syllabify)。随附 IPA-NOTICE.txt、CMUDICT-IPA-MIT.txt、CMUDICT-LICENSE.txt 和 SYLLABIFY-MIT.txt，及 ipa-dict 顶层 MIT。
 - 英式英语数据源自 @leoboiko 的 [ipacards](https://github.com/leoboiko/ipacards)，适用 GPL 3.0，随附[许可全文](public/dictionary/licenses/GPL-3.0.txt)及 [IPA 来源与修改说明](public/dictionary/licenses/IPA-NOTICE.txt)。原始英国读音数据 **不随公开仓库或程序 ZIP 分发**。需要时，按 [README 的扩展词库安装说明](README.md#从上游安装标准字体和扩展词库)，从固定版本 ipa-dict 下载 [data/en_UK.txt](https://raw.githubusercontent.com/open-dict-data/ipa-dict/972cd67dd5f96bc5660e28070cde26e3928abcd7/data/en_UK.txt)，在本机保存为 `tmp/pdf-vocab/sources/en_GB.txt`，使用 `scripts/build-details.py` 生成音标分片。本机生成的英国读音字段保留 GPL 3.0 许可，与其他数据的独立许可区分；若日后分发该数据或衍生分片，应遵循 GPL 3.0 对版权、许可通知及相应源码的要求。[GPL 3.0 第 5、6 条](https://www.gnu.org/licenses/gpl-3.0.html)
+
+## 复习算法
+
+智能复习依照 [FSRS-6 的公开公式和默认参数](https://github.com/open-spaced-repetition/awesome-fsrs/wiki/The-Algorithm#fsrs-6) 在本机计算记忆稳定性、难度与复习间隔。实现见 [fsrs.mjs](public/fsrs.mjs)。
 
 ## 其他
 

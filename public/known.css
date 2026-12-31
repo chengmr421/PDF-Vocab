@@ -1,0 +1,153 @@
+#open-known {
+  display: flex; align-items: center; width: 100%; gap: 8px; padding: 7px 9px;
+  color: var(--deep); font-weight: 600; margin-bottom: 6px; background: #f3f7f6;
+}
+#open-known:hover { background: #e4f2ed }
+#open-known svg:last-child { width: 15px; height: 15px }
+#known-count { margin-left: auto; font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums }
+#known-count.has-issue::after { content: ''; display: inline-block; width: 6px; height: 6px; margin: 0 0 2px 7px; border-radius: 50%; background: #c18430 }
+.save-actions { display: flex; gap: 9px }
+.save-actions #save { min-width: 0 }
+#mark-known { font-size: 13px; padding-inline: 13px }
+#mark-known:disabled { color: #597f74; border-color: #cee1db; background: #f5fbf9 }
+#known { width: 800px; height: min(760px,92dvh); --inset: 24px; font-variant-numeric: tabular-nums }
+#known[open],#known-vocabulary { display: flex; flex-direction: column; min-height: 0 }
+#known .sheet-heading { padding-left: var(--inset); gap: 14px; border: none }
+#known-heading svg { color: var(--accent); width: 22px; height: 22px }
+#recount-known { margin-left: auto }
+#recount-known:disabled { color: var(--sub) }
+.known-overview { padding: 4px var(--inset) 0 }
+.known-totals { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 10px }
+.known-totals button {
+  display: flex; flex-direction: column; align-items: start; padding: 12px 17px; color: #526c66;
+  gap: 1px; font-size: 13px; background: #f5f8f7; border: 1px solid #edf2f0; border-radius: 10px;
+}
+.known-totals strong { font-weight: 650; font-size: 26px; line-height: 1.35; color: #193931; letter-spacing: -.5px }
+.known-totals button:hover { border-color: #a0c8bc }
+.known-totals [aria-pressed=true] { background: var(--deep); color: #daeee7; border-color: var(--deep) }
+.known-totals [aria-pressed=true] strong { color: white }
+#known-status { margin: 12px 0 5px; font-size: 13px; color: #687a77; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+#known-status.working { color: var(--deep) }
+#known-status.failed { color: var(--red) }
+.known-tabs { display: flex; gap: 24px; border-bottom: 1px solid var(--line) }
+.known-tabs button { padding: 11px 0 10px; border-bottom: 2px solid transparent; color: #677875; border-radius: 0; gap: 5px }
+.known-tabs [aria-pressed=true] { font-weight: 650; color: var(--accent); border-bottom-color: var(--accent) }
+#known-alert { background: #fff0d7; color: #915814; border-radius: 12px; padding: 0 7px; font-size: 12px }
+#known-vocabulary { flex: 1 }
+.known-controls,.known-pages { display: flex; gap: 16px; align-items: center; padding: 14px var(--inset) }
+.known-controls .search { min-width: 0; flex: 1 }
+.known-controls .search input { height: 35px }
+.known-controls select { min-width: 0; width: 26%; height: 37px; padding-inline: 9px; font-size: 13px; border-radius: 8px; border: 1px solid #dce6e3; background: white; color: #425a54 }
+.known-controls select:focus { outline: 2px solid #64bda4 }
+#known-export { color: var(--deep) }
+#known-export:disabled { color: #b4bfbe }
+.known-scroll { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #c8d8d2 transparent; padding-inline: var(--inset) }
+.known-scroll:focus-visible { outline: 2px solid #a0c8bc; outline-offset: -2px }
+#known-table { width: 100%; border-spacing: 0; table-layout: fixed; text-align: left }
+#known-table th,#known-table td { padding: 6px 10px; border-bottom: 1px solid #eef2f1; font-weight: 400; overflow-wrap: anywhere }
+#known-table thead th { position: sticky; top: 0; background: #f5f8f7; color: #617671; font-size: 13px; padding-block: 9px; z-index: 1 }
+#known-table thead th:first-child { width: 24% }
+#known-table thead th:nth-child(5) { width: 9% }
+#known-table th:last-child { width: 23% }
+#known-table tr > :last-child { text-align: right }
+#known-table tbody th { font: 600 16px/1.45 'Segoe UI',sans-serif; color: #1a3931 }
+#known-table tbody tr:hover { background: #f9fcfb }
+#known-table tbody tr { height: 46px }
+#known-table td button + button,.known-chapter button + button { margin-left: 10px; color: #657570 }
+#known-table small,.known-scroll small { font-size: 12px; color: var(--sub) }
+.known-source,.known-current { font-weight: 500; font-size: 12px; padding: 3px 8px; border-radius: 5px; color: var(--deep); background: var(--tint); white-space: nowrap }
+.known-source.manual { color: #765831; background: #fbf1df }
+.known-source.review { color: #365d8c; background: #edf3fa }
+.known-source.exclude { color: #687875; background: #eff3f2 }
+#known-empty { text-align: center; padding: 60px 8px 24px; font-size: 14px; color: var(--sub) }
+.known-pages { justify-content: end; color: var(--sub); gap: 8px; font-size: 13px; border-top: 1px solid var(--line); padding-block: 9px }
+#known-matches { margin-right: auto }
+#known-chapters { padding-block: 16px 22px; overflow-wrap: anywhere }
+#known-chapters > p { margin-bottom: 14px; font-size: 13px; color: var(--sub) }
+#known-chapters details { border: 1px solid #dee8e4; border-radius: 10px; margin-bottom: 12px; overflow: hidden }
+#known-chapters summary { padding: 13px 16px; cursor: pointer; background: #f4f8f7; color: #29483f; font-weight: 600 }
+#known-chapters summary small { font-weight: 400; margin-left: 10px; white-space: nowrap }
+.known-chapter { display: flex; align-items: center; gap: 8px; justify-content: space-between; padding: 12px 17px; border-top: 1px solid #eaf0ee }
+.known-chapter > div:last-child { flex: none }
+.known-chapter strong { font-weight: 550 }
+.known-chapter.ignored strong { color: #85918e }
+.known-chapter small { display: block; margin-top: 3px }
+.known-chapter .known-current { margin-left: 8px }
+summary .known-current { margin-right: 8px; background: #dcefe7 }
+.known-warning { font-size: 13px; padding: 11px 15px; color: #8a591b; background: #fffaec }
+#known-issues .known-warning { margin-bottom: 9px; border-radius: 9px }
+.known-warning button { margin-right: 12px; padding-bottom: 0 }
+.known-splits { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; padding: 9px 16px; font-size: 13px; color: var(--sub) }
+.known-splits input { flex: 1 1 110px; padding: 5px 8px; border: 1px solid #d3dfdc; border-radius: 6px; color: var(--ink) }
+.known-splits input:focus { border-color: var(--accent) }
+.known-splits small[role] { color: var(--red); flex-basis: 100% }
+.known-splits small:empty { display: none }
+@media (max-height:650px) {
+  #notes footer { padding-block: 7px }
+  #today-review,#open-known { padding-block: 4px; margin-bottom: 4px }
+  #storage-status { margin-top: 5px }
+  #known .sheet-heading { padding-block: 6px }
+  .known-totals button { padding-block: 5px }
+  .known-totals strong { font-size: 20px }
+  .known-controls,.known-pages { padding-block: 5px }
+}
+@media (max-width:640px) {
+  #known { --inset: 12px; height: calc(100dvh - 26px) }
+  #known .sheet-heading { gap: 6px; padding-right: 7px }
+  .known-totals { gap: 5px }
+  .known-totals button { padding: 8px 2px; align-items: center; font-size: 12px }
+  .known-totals strong { font-size: clamp(16px,4.8vw,22px) }
+  #known-status { white-space: normal; overflow-wrap: anywhere; font-size: 12px }
+  .known-tabs { gap: 18px }
+  .known-tabs button { font-size: 13px }
+  .known-controls { flex-wrap: wrap; gap: 6px 9px; padding-block: 10px }
+  .known-controls .search { flex: 1 0 51%; padding-inline: 7px }
+  .known-controls select { width: 43% }
+  #known-export { margin-left: auto; height: 25px }
+  #known-table tr > :nth-child(4) { display: none }
+  #known-table th,#known-table td { padding-inline: 3px }
+  #known-table thead th:first-child { width: auto }
+  #known-table thead th:nth-child(2) { width: max(65px,20%) }
+  #known-table thead th:nth-child(3) { width: max(50px,14%) }
+  #known-table thead th:nth-child(5) { width: max(36px,12%) }
+  #known-table th:last-child { width: max(65px,21%) }
+  #known-table tr > :is(:nth-child(3),:nth-child(5)) { text-align: center }
+  #sort-hits { gap: 2px }
+  #sort-hits span { display: none }
+  #known-table .text-btn { font-size: 12px; padding: 4px 1px }
+  #known-table td button + button { margin-left: 5px }
+  #known-table tbody th { font-size: 14px }
+  .known-source { padding-inline: 4px }
+  .known-chapter { align-items: start; flex-direction: column; padding: 10px 12px; gap: 2px }
+  .known-pages { font-size: 12px; gap: 3px }
+  #known-matches { max-width: 60% }
+}
+@media (max-height:465px) {
+  #known[open] { display: block; overflow: auto }
+  .known-scroll { overflow: visible }
+}
+.known-tabs { justify-content: flex-start; gap: clamp(9px,3vw,24px) }
+#suspect-count { color: #8f591d; background: #fff0d9; font-size: 12px; border-radius: 10px; padding: 0 6px }
+#quiz-tools, #quiz-actions { display: flex; gap: 9px; align-items: center }
+#quiz-tools { margin: 12px var(--inset) 0; padding: 10px 12px; background: #f3f8f6; border-radius: 9px; flex-wrap: wrap }
+#quiz-tools p { font-size: 13px; color: #526b61; flex: 1; min-width: 180px }
+#quiz-tools select { border: 1px solid var(--line); background: white; padding-inline: 6px; border-radius: 7px }
+#quiz-tools :is(select,button) { font-size: 13px; height: 33px; min-height: 33px }
+#known-quiz { width: 440px }
+.quiz-body { padding: 24px; text-align: center }
+#quiz-progress,#quiz-hint { color: var(--sub); font-size: 13px }
+#quiz-word { margin: 18px 0; font-size: 31px; line-height: 1.3; color: var(--deep); overflow-wrap: anywhere }
+#quiz-answer { margin: 17px 0; padding: 16px; white-space: pre-wrap; overflow-wrap: anywhere; text-align: left; border-radius: 10px; background: #eff8f4; font-size: 16px; max-height: 32dvh; overflow: auto }
+#quiz-actions { margin-top: 22px; justify-content: center; flex-wrap: wrap }
+#quiz-error { color: var(--red); font-size: 13px }
+@media (max-width:450px) {
+  .known-tabs { gap: 6px; justify-content: space-between; flex-wrap: wrap }
+  .known-tabs button { font-size: 12px; gap: 2px }
+  #quiz-tools { margin-top: 6px; gap: 6px; padding: 6px 9px }
+  #quiz-tools p { min-width: 125px; font-size: 11px }
+  #quiz-tools button { padding-inline: 7px }
+  #known-table small { display: block; font-size: 10px }
+}
+@media (max-height:610px) {
+  #known[open]:has(#quiz-tools:not([hidden])) { display: block; overflow: auto }
+}

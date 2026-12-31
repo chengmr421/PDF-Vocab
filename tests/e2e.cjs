@@ -84,14 +84,30 @@ async function run() {
   console.log('Output:',out);
   await launch();
   console.log('Browser:',app.browser().version(),executablePath);
-  if (!process.argv.includes('--study-only') && !process.argv.includes('--sources-only')) {
+  if (process.argv.includes('--families-only')) return await require('./families.cjs')({browser:app.browser(),origin,out});
+  if (process.argv.includes('--learning-only')) return await require('./learning.cjs')({browser:app.browser(),origin,out});
+  if (process.argv.includes('--fsrs-only')) return await require('./fsrs.cjs')({browser:app.browser(),origin,out});
+  if (process.argv.includes('--difficulty-only')) return await require('./difficulty.cjs')({browser:app.browser(),origin,out});
+  if (!process.argv.some(flag => ['--study-only','--sources-only','--known-only','--preview-only'].includes(flag))) {
     await require('./folder.cjs')({browser:app.browser(),origin,out});
     if (process.argv.includes('--folder-only')) return;
+  }
+  if (!process.argv.some(flag => ['--study-only','--sources-only','--known-only'].includes(flag))) {
+    await require('./preview.cjs')({browser:app.browser(),origin,out});
+    if (process.argv.includes('--preview-only')) return;
+    await require('./difficulty.cjs')({browser:app.browser(),origin,out});
+  }
+  if (!process.argv.includes('--study-only') && !process.argv.includes('--sources-only')) {
+    await require('./known.cjs')({browser:app.browser(),origin,out});
+    if (process.argv.includes('--known-only')) return;
   }
   if (!process.argv.includes('--study-only')) await require('./sources.cjs')({browser:app.browser(),origin,out});
   if (process.argv.includes('--sources-only')) return;
   await require('./study.cjs')({browser:app.browser(),origin,out});
+  await require('./fsrs.cjs')({browser:app.browser(),origin,out});
   if (process.argv.includes('--study-only')) return;
+  await require('./families.cjs')({browser:app.browser(),origin,out});
+  await require('./learning.cjs')({browser:app.browser(),origin,out});
   assert.equal(await page.locator('.pdf-page').count(),3);
   for (const n of [1,2,3]) {
     const selector = '.pdf-page[data-page="'+n+'"]';

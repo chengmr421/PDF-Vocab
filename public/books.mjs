@@ -22,8 +22,8 @@ function formatSize(size) {
   return size >= 1048576 ? (size / 1048576).toFixed(1) + ' MB' : Math.max(1,Math.round(size/1024)) + ' KB';
 }
 
-export function createBooks({reader, ask, toast}) {
-  const marks = createBookmarks({reader, ask, toast});
+export function createBooks({reader, ask, toast, onShelfChange, onPreview}) {
+  const marks = createBookmarks({reader, ask, toast, onPreview});
   const recent = $('history'), reconnect = $('reconnect');
   let serial = 0, pendingSave = Promise.resolve();
   const changes = typeof BroadcastChannel === 'function' ? new BroadcastChannel('pdf-vocab-reading') : null;
@@ -36,6 +36,7 @@ export function createBooks({reader, ask, toast}) {
       toast('其他页面已移除此阅读记录。仍可阅读，重新打开文件后可保存进度和书签。',true);
     }
     if (recent.open) list();
+    onShelfChange?.();
   }
   changes?.addEventListener('message', e => removedElsewhere(e.data.id,e.data.lifetime));
   onPositionRemoved(removedElsewhere);
@@ -66,6 +67,7 @@ export function createBooks({reader, ask, toast}) {
     badge('');
     if (remember) prefs.set('last',null);
     if (target) reader.showSource(target);
+    onShelfChange?.();
   }
   async function display(ticket, file, {handle, existing, copy=false, target} = {}) {
     if (ticket !== serial) return;
@@ -101,6 +103,7 @@ export function createBooks({reader, ask, toast}) {
       }
     })();
     await pendingSave;
+    onShelfChange?.();
     return id;
   }
   const folder = createFolderPicker({reader, toast,
@@ -298,6 +301,7 @@ export function createBooks({reader, ask, toast}) {
           reader.forgetPosition();
           await sample(false);
         }
+        onShelfChange?.();
         await list();
       });
       row.append(button,remove);

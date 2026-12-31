@@ -1,10 +1,11 @@
-import {records, lookup} from './storage.mjs';
+import {studyStore,lookup} from './storage.mjs';
 import {dictionarySenses, formatSense, formatSenses, renderLemma} from './open-dictionary.mjs';
 import {listPhonetics, renderPhonetics, pronunciationList} from './phonetics.mjs';
 import {keyOf, wordFilter} from './core.mjs';
 import {exportWords} from './downloads.mjs';
 import {createReview} from './review.mjs';
-import {studyState, isDue} from './study.mjs';
+import {studyState,isDue,defaults,isLeech} from './study.mjs';
+import {createStudyDetail} from './study-detail.mjs';
 import {createSourceFilter,sourceLabel} from './source-filter.mjs';
 
 const $ = id => document.getElementById(id);
@@ -14,7 +15,13 @@ const sources = createSourceFilter($('book-filter'),$('chapter-filter'),render);
 const preference = 'pdf-vocab:hide-definitions';
 const alphabet = new Intl.Collator('en', {sensitivity:'base', numeric:true});
 const sync = typeof BroadcastChannel === 'function' ? new BroadcastChannel('pdf-vocab-sync') : null;
-const updateReview = createReview({notify:() => sync?.postMessage('review'), refresh});
+const notify = () => sync?.postMessage('review');
+const review = createReview({notify,refresh});
+const studyDetail = createStudyDetail({
+  practice(item) { detail.close(); review.practiceOne(item); },
+  changed() { notify(); return refresh(); }
+});
+let settings = defaults, leechesOnly = false;
 let items = [], masked = false, request = 0, ready = false;
 let filterItems, alphabetical, filtered = [], first = 0;
 const revealed = new Set();
@@ -98,6 +105,7 @@ const detail = $('word-detail');
 let detailId = 0, detailItem;
 function clearDetail() {
   ++detailId;
+  studyDetail.clear();
   detailItem = null;
   for (const id of ['detail-term','detail-phonetics','detail-review','detail-original','detail-lemma','saved-meaning','sense-status','sense-list']) {
     $(id).replaceChildren();
@@ -111,21 +119,28 @@ async function showDetail(item) {
   const token = detailId;
   const status = $('sense-status');
   $('detail-term').textContent = item.word;
+  $('detail-family').href = './families.html#' + encodeURIComponent(item.word);
   const state = {learning:'学习中',difficult:'需巩固',mastered:'已掌握'}[studyState(item)];
   $('detail-review').textContent = !item.review ? '新词 · 待首次复习'
     : state + ' · 已复习 ' + item.review.count + ' 次 · ' + (isDue(item) ? '已到复习时间'
       : '下次复习 ' + new Date(item.review.due).toLocaleString('zh-CN',{dateStyle:'medium',timeStyle:'short',hour12:false}));
   renderPhonetics($('detail-phonetics'),item.phonetics);
   if (item.sentence) $('detail-original').append(node('p','example',item.sentence));
-  if (item.filename || item.bookId) $('detail-original').append(sourceLink(item));
+  if (item.filename || item.bookId) {
+    const original = sourceLink(item);
+    original.prepend('重读原文 · ');
+    $('detail-original').append(original);
+  }
   $('saved-section').hidden = false;
   $('saved-meaning').textContent = item.definition;
+  const showExamples = studyDetail.show(item,items,settings);
   status.textContent = '正在查询本地词典…';
   if (!detail.open) detail.showModal();
   $('detail-scroll').scrollTop = 0;
   try {
     const result = await lookup(item.word, item.dictionaryKey);
     if (!detail.open || token !== detailId) return;
+    showExamples(result);
     renderLemma($('detail-lemma'),result,item.word);
     const senses = dictionarySenses(result);
     const sounds = await listPhonetics(item.word,result).catch(() => null);
@@ -185,6 +200,7 @@ function makeRow(item, index) {
   term.onclick = () => showDetail(item);
   const sounds = node('div','phonetics');
   word.append(term,sounds);
+  if (isLeech(item,settings)) word.append(node('span','leech-badge','顽固生词 · 遗忘 ' + item.review.lapses + ' 次'));
   listSounds.attach(tr,sounds,item);
   const source = node('td','source');
   if (item.filename || item.bookId) {
@@ -276,11 +292,15 @@ function render(keepPosition = false) {
   const order = $('word-order').value;
   if (order === 'az') alphabetical ||= items.slice().sort((a,b) => alphabet.compare(a.word,b.word));
   filtered = sources.filter(filterItems(query,order === 'az' ? alphabetical : items));
+  if (leechesOnly) filtered = filtered.filter(item => isLeech(item,settings));
   if (order === 'old') filtered = filtered.slice().reverse();
   $('total').textContent = items.length.toLocaleString('zh-CN') + ' 条';
   $('export-words').disabled = !items.length;
-  $('matches').hidden = !query && !sources.active;
+  $('leech-filter').setAttribute('aria-pressed',String(leechesOnly));
+  $('matches').hidden = !query && !sources.active && !leechesOnly;
   $('matches').textContent = '找到 ' + filtered.length + ' 条';
+  $('match-actions').hidden = $('matches').hidden;
+  $('export-filtered').disabled = !filtered.length;
   $('word-table').setAttribute('aria-rowcount',filtered.length+1);
   // Refining a query often leaves all visible rows unchanged. In that case
   // keep their DOM, pronunciation observers and focus, updating just the gap.
@@ -289,6 +309,8 @@ function render(keepPosition = false) {
     filtered.slice(0,windowSize).every((item,i) => item === oldRows[i]);
   revealed.clear();
   if (!items.length) message('还没有收藏的生词','在阅读页划词收藏或手动添加，生词会自动出现在这里。');
+  else if (!filtered.length && leechesOnly) message('当前范围没有顽固生词',
+    '正式复习中累计遗忘 ' + settings.threshold + ' 次的词会自动加入。可在智能复习中调整阈值。',true);
   else if (!filtered.length) message('没有找到匹配的生词','请更换关键词、书籍或章节。',true);
   else {
     $('empty-words').hidden = true;
@@ -303,13 +325,15 @@ function render(keepPosition = false) {
 async function refresh() {
   const token = ++request;
   try {
-    const all = await records.all();
+    const snapshot = await studyStore.snapshot();
     if (token !== request) return;
     ready = true;
-    items = all.reverse();
+    items = snapshot.items;
+    settings = snapshot.settings;
+    $('leech-count').textContent = items.filter(item => isLeech(item,settings)).length;
     sources.update(items);
     $('book-filter').parentElement.hidden = !items.length;
-    updateReview(items);
+    review.update(items,settings,snapshot.totals);
     filterItems = wordFilter(items);
     alphabetical = null;
     syncDetail();
@@ -317,12 +341,13 @@ async function refresh() {
   } catch {
     if (token !== request) return;
     ready = false;
-    updateReview([]);
+    review.update([]);
     if (detail.open) detail.close();
     listSounds.reset();
     rows.replaceChildren();
     message('无法读取生词本','请检查当前浏览器的站点存储权限，然后刷新页面。');
     $('export-words').disabled = true;
+    $('match-actions').hidden = true;
   }
 }
 
@@ -333,14 +358,17 @@ toggle.onclick = () => {
   render(true);
 };
 $('word-order').onchange = () => render();
+$('leech-filter').onclick = () => { leechesOnly = !leechesOnly; render(); };
 $('find-word').oninput = () => render();
 $('reset-filter').onclick = () => {
+  leechesOnly = false;
   $('find-word').value = '';
   sources.reset();
   render();
   $('find-word').focus();
 };
 $('export-words').onclick = () => exportWords(items);
+$('export-filtered').onclick = () => exportWords(filtered,true);
 $('reader-link').onclick = event => {
   if (event.ctrlKey || event.shiftKey || event.metaKey || event.altKey) return;
   try {

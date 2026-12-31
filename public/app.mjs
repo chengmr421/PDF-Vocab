@@ -1,25 +1,43 @@
-import {records, RecordConflict, custom, lookup, dictionaryHealth} from './storage.mjs';
-import {dictionaryRows, keyOf, wordFilter} from './core.mjs';
+import {records, RecordConflict, custom, lookup, dictionaryHealth,studyStore} from './storage.mjs';
+import {dictionaryRows, keyOf, lookupKey, wordFilter} from './core.mjs';
 import {download, exportWords} from './downloads.mjs';
 import {createReader} from './reader.mjs';
 import {createBooks} from './books.mjs';
 import {prefs} from './reading-store.mjs';
 import {renderDetail, resetDetail} from './lexicon.mjs';
 import {renderOpen, renderLemma, clearOpen, dictionarySenses, formatSense, formatSenses} from './open-dictionary.mjs';
-import {phonetics, pronunciationList} from './phonetics.mjs';
+import {initAppearance} from './appearance.mjs';
+import {phonetics, pronunciationList, renderPhonetics} from './phonetics.mjs';
 import {dueCounter} from './study.mjs';
 import {createSourceFilter,sourceLabel} from './source-filter.mjs';
+import {createKnownPanel} from './known-panel.mjs';
+import {createCardFamily} from './family-ui.mjs';
+import {createPreview} from './preview-panel.mjs';
+import {createDifficulty} from './difficulty-panel.mjs';
 
 const $ = id => document.getElementById(id);
+initAppearance();
 const icon = name => './assets/icons.svg#' + name;
 let items = [], online = false, notification;
 const reader = createReader({onSelect: (r, range) => showCard('selection', r, range),
   onChange: closeCard, onRelayout: detachSelection, toast});
-const books = createBooks({reader, ask, toast});
+const books = createBooks({reader, ask, toast,onShelfChange:() => known.refresh(),
+  onPreview:(path,page) => preview.open(path,page)});
+const known = createKnownPanel({reader,toast,ask,closeDrawer,
+  items:() => items,learn:word => showCard('manual',{word}),
+  onReady:(state,error) => {
+    preview.sync(state,error);
+    cardFamily.sync();
+    difficulty.sync(state,error);
+  },
+  reopen:issue => issue.id ? books.follow({...issue.item,bookId:issue.id,filename:issue.filename}) : $('open').click()});
+const cardFamily = createCardFamily({known,items:()=>items,updated,toast});
+const preview = createPreview({reader,known,closeDrawer,updated,items:() => items});
+const difficulty = createDifficulty({reader,preview,closeDrawer,items:() => items});
 const changes = typeof BroadcastChannel === 'function' ? new BroadcastChannel('pdf-vocab-sync') : null;
-const updateDue = dueCounter(count => {
+const updateDue = dueCounter((count,load) => {
   $('today-review').hidden = !items.length;
-  $('today-count').textContent = count ? count + ' 条待复习' : '已完成 · 自由练习';
+  $('today-count').textContent = count ? count + ' 条待复习' : load.later ? '稍后到期 ' + load.later + ' 条' : '已完成 · 自由练习';
 });
 changes?.addEventListener('message', () => refresh());
 window.addEventListener('pageshow', event => { if (event.persisted) refresh(); });
@@ -118,6 +136,10 @@ function updateList(search = false) {
   const query = keyOf($('search').value);
   const previous = filtered;
   filtered = sources.filter(filterItems(query));
+  const subset = $('export-filtered');
+  subset.hidden = !(sources.active || query);
+  subset.disabled = !filtered.length;
+  subset.textContent = '导出筛选结果 CSV · '+filtered.length+' 条';
   $('count').textContent = sources.active || query ? filtered.length : items.length;
   if (search) {
     $('list').scrollTop = 0;
@@ -140,15 +162,16 @@ $('list').onscroll = () => {
 async function refresh() {
   const id = ++refreshId;
   try {
-    const all = await records.all();
+    const snapshot = await studyStore.snapshot();
     if (id !== refreshId) return;
-    items = all.reverse();
+    items = snapshot.items;
     filterItems = wordFilter(items);
     sources.update(items);
     $('book-filter').parentElement.hidden = !items.length;
     updateList();
-    updateDue(items);
+    updateDue(items,snapshot.settings,snapshot.totals);
     reader.updateHighlights(items);
+    known.update(items);
   } catch { storageError(); }
 }
 async function updated() {
@@ -158,6 +181,7 @@ async function updated() {
 $('search').oninput = () => updateList(true);
 $('reset-search').onclick = () => { $('search').value = ''; sources.reset(); updateList(true); };
 $('export').onclick = () => exportWords(items);
+$('export-filtered').onclick = () => exportWords(filtered,true);
 $('manual').onclick = () => {
   const {filename, page, isSample, id} = reader.current;
   showCard('manual', {filename: isSample ? '' : filename, page: !isSample && filename ? page : '',
@@ -169,6 +193,32 @@ const card = $('card');
 let current, requestId = 0, lookupTimer;
 let onlineRequest, beforeAll, allText = '', missingGlosses = 0;
 const collectAll = $('collect-all');
+const compact = $('compact-toggle');
+function displayCompact(enabled) {
+  card.classList.toggle('compact',enabled);
+  compact.setAttribute('aria-pressed',String(enabled));
+  compact.textContent = enabled ? '展开完整词典' : '精简';
+  compact.title = enabled ? '查看全部义项、双语例句和收藏内容' : '仅显示音标和核心释义';
+  $('form-body').scrollTop = 0;
+  sizeWord();
+  placeCard();
+}
+$('definition').addEventListener('invalid',() => {
+  if (card.classList.contains('compact')) displayCompact(false);
+});
+compact.onclick = () => {
+  const enabled = !card.classList.contains('compact');
+  prefs.set('compact',enabled);
+  displayCompact(enabled);
+};
+function compactResult() {
+  const value = $('definition').value.trim();
+  const combined = allText && value === allText;
+  renderPhonetics($('compact-ipa'),current.phonetics);
+  $('compact-gloss').textContent = combined ? current.shortGloss || value : value;
+  $('compact-note').textContent = combined ? '仅展示核心释义 · 收藏时保留全部短译'
+    : value ? '将收藏上方释义' : '展开完整词典可手动填写释义';
+}
 function showOnlineButton() {
   $('online').hidden = !online || current?.kind !== 'selection' ||
     current.record.word.trim() !== $('word').value.trim();
@@ -189,7 +239,10 @@ function detachSelection() {
 }
 function closeCard() {
   if (card.hidden) return;
+  if (current?.typedLookup) countLookup(current.typedLookup);
   card.hidden = true;
+  cardFamily.setWord();
+  known.card();
   cancelTranslation();
   current = null;
   ++requestId;
@@ -228,6 +281,8 @@ function setSaveWord(lemma) {
   $('save').querySelector('span').textContent = lemma ? action + '（' + lemma + '）' : action;
 }
 function resetResults() {
+  cardFamily.setWord();
+  known.card();
   cancelTranslation();
   allText = '';
   beforeAll = null;
@@ -235,6 +290,8 @@ function resetResults() {
   collectAll.hidden = true;
   collectAll.setAttribute('aria-pressed','false');
   current.phonetics = undefined;
+  current.shortGloss = '';
+  for (const id of ['compact-ipa','compact-gloss','compact-note']) $(id).replaceChildren();
   setSaveWord();
   resetDetail();
   clearOpen();
@@ -267,7 +324,8 @@ function showCard(kind, record, range) {
   const editing = kind === 'edit', selection = kind === 'selection';
   current = {kind, record, range, dictionaryKey:record.dictionaryKey, definitionKind:editing ? 'saved' : 'auto'};
   $('card-heading').textContent = editing ? '编辑生词' : selection ? '划词查询' : '手动添加';
-  $('card-keys').hidden = !selection;
+  $('card-keys').hidden = compact.hidden = !selection;
+  displayCompact(selection && prefs.get('compact') === true);
   $('save').querySelector('use').setAttribute('href', icon(editing ? 'check' : 'plus'));
   $('save').disabled = $('save').hidden = $('form-body').inert = false;
   $('edit-conflict').hidden = true;
@@ -295,7 +353,7 @@ function showCard(kind, record, range) {
     CSS.highlights.set('chosen-word',highlight);
   }
   if (!selection) $('word').focus();
-  query();
+  query(selection);
 }
 function markChoices(value, selected) {
   const selectedAll = !!allText && value === allText;
@@ -312,6 +370,7 @@ function markChoices(value, selected) {
     if (matches.length === 1) selected = matches[0];
   }
   for (const btn of buttons) btn.setAttribute('aria-pressed', String(btn === selected));
+  compactResult();
 }
 function selectDefinition(value, selected, kind = 'auto') {
   current.definitionKind = kind;
@@ -357,7 +416,15 @@ function resetSuggestion() {
   current.definitionKind = 'auto';
   $('definition').value = '';
 }
-async function query() {
+// A selection or an explicit search is one lookup. Keep only the last
+// automatic typed query in a manual draft, never each prefix or background
+// dictionary work (IPA, editor reloads, preview, switching senses).
+function countLookup(term,source) {
+  const key = lookupKey(term);
+  if (!/^[a-z]+(?:['-][a-z]+)*(?: [a-z]+(?:['-][a-z]+)*){0,3}$/.test(key)) return;
+  studyStore.lookup(key,source).catch(() => toast('本次查词次数未能保存。',true));
+}
+async function query(active = false) {
   clearTimeout(lookupTimer);
   const id = ++requestId;
   const term = $('word').value.trim();
@@ -371,6 +438,11 @@ async function query() {
     if (id !== requestId) return;
     const {choices, entries, warning, detail} = result;
     if (newWord && result.lemma) setSaveWord(result.lemma);
+    if (active) {
+      current.typedLookup = null;
+      const fromPdf = current.kind === 'selection' && current.record.word.trim() === term;
+      countLookup(current.lemma || term,fromPdf ? current.record : undefined);
+    } else if (current.kind === 'manual') current.typedLookup = current.lemma || term;
     // Never attach a surface form's pronunciation to the saved lemma.
     if (!warning) current.phonetics = current.lemma
       ? phonetics({entries},current.lemma) : phonetics(result,term);
@@ -382,6 +454,9 @@ async function query() {
     });
     renderDetail(detail, !entries && !choices.length ? '未收录，可手动填写释义' : '');
     const senses = dictionarySenses(result);
+    const short = senses.filter(s => s.gloss && s.part !== 'name');
+    const preferred = short.filter(s => s.source.startsWith('自定义') || s.priority === '核心');
+    current.shortGloss = formatSenses((preferred.length ? preferred : short.length ? short : senses).slice(0,3));
     let suggestion;
     // The initial choices are the custom and ECDICT lines, ahead of the rich entries.
     for (const sense of senses.slice(0, choices.length)) {
@@ -426,6 +501,14 @@ async function query() {
       $('dictionary-result').textContent = '暂时无法查词，可手动填写释义';
     }
   } finally {
+    if (id === requestId) {
+      compactResult();
+      const session = current;
+      cardFamily.setWord(current.lemma || term);
+      known.card(current.kind === 'edit' ? '' : current.lemma || term,() => {
+        if (session === current) closeCard();
+      });
+    }
     if (id === requestId && current?.quickSave) {
       current.quickSave = false;
       $('word-form').requestSubmit($('save'));
@@ -433,6 +516,7 @@ async function query() {
   }
 }
 $('word').oninput = () => {
+  current.typedLookup = null;
   sizeWord();
   current.dictionaryKey = undefined;
   current.pickedHeadword = false;
@@ -448,10 +532,10 @@ $('word').oninput = () => {
 $('word').onkeydown = event => {
   if (event.key === 'Enter' && !event.isComposing && !event.ctrlKey && !event.metaKey) {
     event.preventDefault();
-    query();
+    query(true);
   }
 };
-$('lookup').onclick = query;
+$('lookup').onclick = () => query(true);
 $('definition').oninput = () => {
   current.definitionKind = 'manual';
   markChoices($('definition').value);
@@ -495,6 +579,9 @@ $('word-form').onsubmit = async event => {
   const filename = kind === 'selection' ? record.filename : $('source-file').value.trim();
   const page = kind === 'selection' ? record.page : Number($('source-page').value) || '';
   const entry = {word, definition, sentence: $('sentence').value.trim(), filename, page};
+  const knownSource = !editing && known.source(word);
+  if (knownSource && knownSource !== 'exclude') entry.recollected = knownSource;
+  if (record.preview) entry.preview = true;
   if (record.bookId && filename === record.filename) entry.bookId = record.bookId;
   if (filename === record.filename && page === record.page) {
     if (record.anchor) entry.anchor = record.anchor;
@@ -504,6 +591,9 @@ $('word-form').onsubmit = async event => {
   if (editing && keyOf(word) === keyOf(record.word)) {
     if (record.surface) entry.surface = record.surface;
     if (record.review) entry.review = record.review;
+    if (record.recollected) entry.recollected = record.recollected;
+    if (record.studySentence) entry.studySentence = record.studySentence;
+    if (record.studyCredit) entry.studyCredit = record.studyCredit;
   }
   if (current.dictionaryKey) entry.dictionaryKey = current.dictionaryKey;
   if (current.phonetics) entry.phonetics = current.phonetics;
@@ -601,10 +691,10 @@ document.addEventListener('keydown',event => {
   const fold = button.closest('details');
   if (fold) fold.open = true;
   button.click();
-  button.scrollIntoView({block:'nearest'});
+  if (!card.classList.contains('compact')) button.scrollIntoView({block:'nearest'});
 });
 document.addEventListener('pointerdown', event => {
-  if (!card.hidden && !card.contains(event.target)) closeCard();
+  if (!card.hidden && !card.contains(event.target) && !event.target.closest('.family-dialog')) closeCard();
 });
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape' || document.querySelector('dialog[open]')) return;
@@ -717,6 +807,11 @@ window.addEventListener('message',event => {
       Number.isSafeInteger(event.data.id)) openOriginal(event.data.id);
 });
 function followLink() {
+  if (location.hash === '#known') {
+    history.replaceState(null,'',location.pathname + location.search);
+    known.open();
+    return;
+  }
   const original = /^#source=(\d+)$/.exec(location.hash);
   if (!original) return;
   history.replaceState(null,'',location.pathname + location.search);

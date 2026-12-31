@@ -50,6 +50,7 @@ export function createReader({onSelect, onChange, onRelayout, toast}) {
   const levels = [25,33,50,67,75,80,90,100,110,125,150,175,200,250,300,350,400];
   function controls() {
     const pending = !pdf || !!loadingTask;
+    $('open-preview').disabled = $('open-difficulty').disabled = pending || !documentId;
     $('bookmarks').disabled = $('find-toggle').disabled = pending;
     $('prev').disabled = pending || page <= 1;
     $('next').disabled = pending || page >= pdf?.numPages;
@@ -451,7 +452,7 @@ export function createReader({onSelect, onChange, onRelayout, toast}) {
   $('fit').onclick = () => resize(mode === 'fit' ? 'auto' : 'fit');
   $('focus').onclick = () => focusMode(!document.body.classList.contains('focused'));
   document.addEventListener('keydown', e => {
-    if (document.querySelector('dialog[open]') || !$('card').hidden || document.body.classList.contains('drawer')) return;
+    if (document.querySelector('dialog[open],#appearance:popover-open') || !$('card').hidden || document.body.classList.contains('drawer')) return;
     if (e.key === 'Escape') focusMode(false);
     if (e.target.matches('input, textarea, select') || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || loadingTask) return;
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
@@ -515,10 +516,11 @@ export function createReader({onSelect, onChange, onRelayout, toast}) {
     pendingSelection = setTimeout(checkSelection, 280);
   });
   return {
-    open, goTo, position, followDestination, chapter, checkSelection, outlineIndex,
+    open, goTo, position, followDestination, chapter, checkSelection, outlineIndex, readText,
     resolveDestination:dest => resolveDestination(pdf,dest),
     showSource:find.source, findText:find.open,
     get loading() { return !!loadingTask; },
+    get document() { return pdf; },
     updateHighlights: highlights.update,
     outline: () => pdf?.getOutline(),
     trackPosition(id,version) {
@@ -526,7 +528,7 @@ export function createReader({onSelect, onChange, onRelayout, toast}) {
       lifetime = version;
       flushPosition();
     },
-    forgetPosition() { documentId = lifetime = null; },
+    forgetPosition() { documentId = lifetime = null; controls(); },
     get current() { return {filename, page, total: pdf?.numPages || 0, isSample, id:documentId,lifetime}; },
     exitFocus: () => focusMode(false),
   };

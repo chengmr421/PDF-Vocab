@@ -1,0 +1,231 @@
+// Dictionary excerpts/expected values: Open Dictionary v2.0 (ahpxex), English Wiktionary contributors via Wiktextract; CC BY-SA 4.0, selected/reformatted for tests. See scripts/open-dictionary/NOTICE.txt and CC-BY-SA-4.0.txt. ECDICT excerpts: Copyright (c) 2025 Linwei, MIT (public/dictionary/LICENSE). Supplement excerpts: MIT (ChatGPT additions, chengmr421). Test code is separately MIT.
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const fixture = require('./fixture.cjs');
+
+module.exports = async function preview({browser,origin,out}) {
+  const app = await browser.newContext({locale:'zh-CN',baseURL:origin,viewport:{width:1400,height:880},serviceWorkers:'block'});
+  app.setDefaultTimeout(12000);
+  const errors = [];
+  app.on('page',p => p.on('pageerror',e => errors.push(e.message)));
+  await app.route('**/*',route=>{
+    const url = route.request().url();
+    if ((url.startsWith(origin+'/') && !url.includes('/translate')) || /^(data:|blob:)/.test(url)) return route.continue();
+    errors.push(url);
+    return route.abort();
+  });
+  const page = await app.newPage();
+  const shot = label => page.screenshot({path:path.join(out,'preview-'+label+'.png')});
+  const saved = () => page.evaluate(async () => (await import('/storage.mjs')).records.all());
+  const entry = word => page.locator('.preview-row').filter({has:page.locator('strong:text-is("'+word+'")')});
+  const previous = word => page.locator('.preview-saved-row').filter({has:page.getByText(word,{exact:true})});
+  const ready = () => page.waitForFunction(()=>!document.getElementById('preview-body').hidden &&
+    !document.querySelector('#preview-list .preview-gloss:disabled'));
+  const close = () => page.getByRole('button',{name:'关闭章节预习'}).click();
+  async function open(file) {
+    await page.setInputFiles('#pdf-input',file);
+    await page.waitForSelector('#filename:text-is("'+file.name+'")');
+    await page.waitForSelector('#file-kind:text-is("浏览器副本")');
+  }
+  try {
+    await page.goto('/');
+    await page.waitForSelector('.textLayer span');
+    await page.evaluate(async () => {
+      const {records,custom} = await import('/storage.mjs');
+      const {schedule} = await import('/study.mjs');
+      await records.save({word:'forest',definition:'林区（我的笔记）',review:schedule(null,0)});
+      await records.save({word:'look up',definition:'查阅'});
+      await records.save({word:'plan',definition:'计划',review:{rating:3,count:1,days:4,due:1}});
+      await custom.add([{word:'viable',definitions:['我的定制释义']}]);
+    });
+    await page.reload();
+    await page.waitForSelector('#count:text-is("3")');
+    const existing = await saved();
+    await page.click('#open-preview');
+    await ready();
+    const first = await page.locator('#preview-chapter option:checked').textContent();
+    assert.match(first,/Language of Trees/);
+    await page.fill('#preview-query','resin');
+    await entry('resin').waitFor();
+    await close();
+    await page.click('#bookmarks');
+    await page.getByRole('button',{name:'预习 A message in the air'}).click();
+    await ready();
+    assert.match(await page.locator('#preview-chapter option:checked').textContent(),/A message in the air/);
+    await page.fill('#preview-query','glance');
+    assert.equal(await page.locator('.preview-row').count(),0);
+    await page.fill('#preview-query','resin');
+    await entry('resin').waitFor();
+    await close();
+    console.log('PASS: choosing a parent or its same-page child from the outline uses the correct text boundary');
+
+    const file = {name:'章节预习.pdf',mimeType:'application/pdf',buffer:fixture(7,true,[
+      'Quiet forests and trees grow.', 'The children look up a viable plan.', 'Children admired qzxqgtxyz.'])};
+    await open(file);
+    await page.click('#open-preview');
+    await ready();
+    await previous('forest').waitFor();
+    assert.match(await previous('forest').innerText(),/林区（我的笔记）/);
+    assert.match(await previous('plan').innerText(),/复习已掌握/);
+    assert.match(await previous('look up').innerText(),/查阅/);
+    assert.equal(await entry('forest').count(),0);
+    assert.equal(await entry('plan').count(),0);
+    assert.match(await entry('child').innerText(),/2 次/);
+    assert.match(await entry('child').locator('.preview-gloss').innerText(),/^n 孩子/);
+    assert.match(await entry('and').locator('.preview-gloss').innerText(),/^conj 和/);
+    assert.match(await entry('the').locator('.preview-gloss').innerText(),/特指/);
+    assert.match(await entry('viable').innerText(),/我的定制释义/);
+    assert.match(await entry('tree').innerText(),/树/);
+    await shot('desktop');
+    const total = Number(await page.textContent('#preview-count'));
+    await entry('quiet').locator('input').check();
+    await entry('grow').locator('input').check();
+    await page.click('#preview-known');
+    await page.waitForSelector('#known-count:text-is("3 词")',{state:'attached'});
+    await entry('grow').waitFor({state:'detached'});
+    assert.equal(await page.textContent('#preview-count'),String(total-2));
+    assert.equal((await saved()).length,3);
+    await entry('viable').locator('.preview-gloss').click();
+    await entry('viable').locator('textarea').fill('可行的（预习）');
+    await entry('child').locator('input').check();
+    await entry('viable').locator('input').check();
+    await page.click('#preview-add');
+    await previous('viable').waitFor();
+    const entries = await saved();
+    assert.equal(entries.length,5);
+    const child = entries.find(i=>i.word==='child');
+    assert.equal(child.surface,'children');
+    assert.equal(child.anchor.quote,'children');
+    assert.equal(child.chapter,'Introduction');
+    assert.equal(child.page,1);
+    assert.equal(child.filename,file.name);
+    assert.equal(child.preview,true);
+    assert.ok(child.bookId);
+    assert.match(child.sentence,/children look up/);
+    assert.equal(entries.find(i=>i.word==='viable').definition,'可行的（预习）');
+    await entry('tree').locator('input').check();
+    await entry('qzxqgtxyz').locator('input').check();
+    await page.click('#preview-add');
+    await page.waitForSelector('#preview-status.error');
+    assert.equal((await saved()).length,5);
+    // Force a background refresh while the missing gloss is focused.
+    await page.evaluate(() => {
+      window.previewRefreshed = false;
+      const observer = new MutationObserver(() => {
+        observer.disconnect();
+        window.previewRefreshed = true;
+      });
+      observer.observe(document.getElementById('known-count'),{childList:true});
+      const channel = new BroadcastChannel('pdf-vocab-known');
+      channel.postMessage('change');
+      channel.close();
+    });
+    await page.waitForFunction(() => window.previewRefreshed);
+    assert.match(await page.textContent('#preview-status'),/缺少释义/);
+    assert.equal(await page.locator('#preview-list input:checked').count(),2);
+    assert.equal(await page.locator('#preview-list textarea:focus').getAttribute('aria-label'),'编辑 qzxqgtxyz 的释义');
+    assert.equal(await page.inputValue('#preview-query'),'');
+    await entry('qzxqgtxyz').locator('textarea').fill('人工补充');
+    await page.click('#preview-add');
+    await previous('qzxqgtxyz').waitFor();
+    await previous('tree').waitFor();
+    assert.equal((await saved()).length,7);
+    assert.deepEqual((await saved()).slice(0,existing.length),existing);
+    await shot('actions');
+    await close();
+    await page.click('#open-known');
+    await page.click('[data-view="chapters"]');
+    await page.waitForSelector('#known-sources summary:has-text("0 / 3")');
+    await page.keyboard.press('Escape');
+    await page.locator('.entry').filter({hasText:'可行的（预习）'}).locator('.origin').click();
+    await page.waitForFunction(()=>CSS.highlights.get('pdf-current').size>0);
+    await page.locator('.entry').filter({hasText:'人工补充'}).locator('.modify').click();
+    await page.fill('#definition','补充后修改');
+    await page.click('#save');
+    await page.waitForSelector('.entry:has-text("补充后修改")');
+    assert.ok((await saved()).find(i=>i.word==='qzxqgtxyz').preview);
+    await page.reload();
+    await page.waitForSelector('#filename:text-is("章节预习.pdf")');
+    await page.click('#open-preview');
+    await ready();
+    await previous('child').waitFor();
+    assert.equal(await entry('quiet').count(),0);
+    assert.equal(await entry('grow').count(),0);
+    assert.equal(await page.textContent('#known-count'),'3 词');
+    assert.equal(await entry('tree').count(),0);
+    assert.equal(await previous('tree').count(),1);
+    console.log('PASS: saved words and phrases, custom and missing translations, manual and batch actions, edit, reload, original jump, no inferred progress');
+    await page.setViewportSize({width:360,height:740});
+    await shot('narrow');
+    for (const selector of ['#preview','#preview-list','#preview-saved']) {
+      assert.ok(await page.locator(selector).evaluate(e=>e.scrollWidth<=e.clientWidth+1),selector);
+    }
+    await page.selectOption('#preview-chapter','pages');
+    await page.fill('#preview-from','2');
+    await page.fill('#preview-to','2');
+    await page.click('#preview-pages button');
+    await page.waitForSelector('#preview-list:has-text("OCR")');
+    await shot('image');
+    await page.fill('#preview-from','4');
+    await page.click('#preview-pages button');
+    await page.waitForSelector('#preview-status.error');
+    await page.fill('#preview-to','4');
+    await page.click('#preview-pages button');
+    await ready();
+    await entry('walk').getByRole('button',{name:/加入生词本/}).click();
+    await previous('walk').waitFor();
+    const walked = (await saved()).find(i=>i.word==='walk');
+    assert.equal(walked.chapter,'Introduction › Methods');
+    assert.equal(walked.page,4);
+    await close();
+    await page.setViewportSize({width:1300,height:800});
+    await open({name:'无目录.pdf',mimeType:'application/pdf',buffer:fixture(6)});
+    await page.click('#open-preview');
+    await ready();
+    assert.equal(await page.inputValue('#preview-chapter'),'pages');
+    await page.click('#preview-pager button:last-child');
+    await ready();
+    await page.check('#preview-all');
+    assert.ok(await page.locator('#preview-list input:checked').count()>0);
+    await page.click('#preview-clear');
+    assert.equal(await page.locator('#preview-list input:checked').count(),0);
+    await close();
+    console.log('PASS: narrow preview, scan-only page, custom range, actual subsection on save, pagination and no translation requests');
+
+    // An old record without a text anchor and a user-defined chapter break.
+    await page.evaluate(async () => {
+      const {records} = await import('/storage.mjs');
+      const {prefs} = await import('/reading-store.mjs');
+      await records.save({word:'dawn',definition:'黎明',page:1,bookId:prefs.get('last'),filename:'无目录.pdf',
+        sentence:'We walked through a forest at dawn.'});
+    });
+    await page.reload();
+    await page.waitForSelector('#filename:text-is("无目录.pdf")');
+    await page.click('#open-known');
+    await page.click('[data-view="chapters"]');
+    const directory = page.locator('#known-sources details').filter({hasText:'无目录.pdf'});
+    await directory.locator('input').fill('1, 3');
+    await directory.getByText('按页分章').click();
+    await directory.locator('summary:has-text("1 / 2")').waitFor();
+    await page.keyboard.press('Escape');
+    await page.click('#open-preview');
+    await ready();
+    assert.match(await page.locator('#preview-chapter option:checked').textContent(),/第 1 章/);
+    await previous('dawn').waitFor();
+    await previous('forest').waitFor();
+    await page.fill('#preview-query','away');
+    assert.equal(await page.locator('.preview-row').count(),0);
+    await page.selectOption('#preview-chapter','1');
+    await ready();
+    await entry('page').waitFor();
+    assert.equal(await previous('dawn').count(),0);
+    await previous('walk').waitFor();
+    assert.deepEqual(errors,[]);
+    console.log('PASS: preview uses the manual chapters, excludes retroactively inferred words and keeps previously saved ones');
+  } catch (e) {
+    console.error((await page.locator('#preview').innerText().catch(()=>'' )).slice(0,1300));
+    console.error(errors);
+    await shot('error').catch(()=>{});
+    throw e;
+  } finally { await app.close(); }
+};

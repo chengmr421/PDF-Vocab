@@ -1,0 +1,198 @@
+/* Family library */
+.families-page { background: #f4f7f6; display: flex; flex-direction: column }
+.family-top { background: #fff; border-bottom: 1px solid var(--line); display: flex; align-items: center;
+  padding: 14px 28px; gap: 26px }
+.family-top h1 { margin-right: auto }
+.family-top a { text-decoration: none; color: var(--deep); font-weight: 550; white-space: nowrap }
+.family-top a:hover { text-decoration: underline }
+.family-main { width: min(1150px,94%); margin: 0 auto; min-height: 0; flex: 1; height: auto;
+  display: grid; grid-template-columns: minmax(316px,31%) minmax(0,1fr); gap: 16px 22px;
+  grid-template-rows: auto minmax(0,1fr); padding-block: clamp(10px,3.3vh,32px) }
+.family-title { display: flex; gap: 14px; align-items: baseline; grid-column: 1/-1; color: var(--sub) }
+.family-title h2 { font-size: 23px; letter-spacing: .2px; color: var(--ink) }
+#family-loading { margin-left: auto; font-size: 12px; color: #876228 }
+.family-browser,.family-detail { display: flex; flex-direction: column; min-width: 0; min-height: 0;
+  border-radius: 15px; border: 1px solid #dce6e3; background: white; box-shadow: 0 3px 10px #21473604; overflow: hidden }
+.family-controls { padding: 15px; border-bottom: 1px solid var(--line) }
+.family-search,.family-controls select { border: 1px solid #d5e1de; display: flex; align-items: center; gap: 8px;
+  border-radius: 8px; background: #fff; color: #30443e; height: 36px; font-size: 13px; padding-inline: 10px }
+.family-search:focus-within,.family-controls select:focus-visible { border-color: var(--accent); box-shadow: 0 0 0 2px #178a711a }
+.family-search input { width: 100%; font-size: 14px }
+.family-search svg { width: 17px; height: 17px; color: var(--sub) }
+.family-controls > div { display: flex; gap: 8px; margin-top: 10px }
+.family-controls select { flex: 1; min-width: 0; padding-inline: 7px; cursor: pointer }
+#family-list,#family-members { flex: 1; overflow: auto; scrollbar-width: thin; scrollbar-color: #c1d4cf transparent; min-height: 0 }
+#family-list { padding: 5px }
+#family-list .family-wait { text-align: center; padding: 30px 12px }
+.family-option { width: 100%; display: grid; grid-template-columns: minmax(0,1fr) auto;
+  gap: 4px 8px; padding: 11px 12px; text-align: left; white-space: normal; border-radius: 10px; margin-bottom: 3px }
+.family-option:hover { background: #f6f9f8 }
+.family-option[aria-pressed=true] { background: #e6f5ef; box-shadow: inset 3px 0 #159276 }
+.family-option strong { color: #213e36; font-size: 17px; overflow-wrap: anywhere }
+.family-rate { color: var(--deep); font-weight: 600; text-align: right }
+.family-small,.family-hits,.family-pager { color: var(--sub); font-size: 12px; font-weight: 400 }
+.family-hits { text-align: right }
+.family-option progress { grid-column: 1/-1; width: 100%; height: 4px; accent-color: #209578; border-radius: 4px;
+  overflow: hidden; appearance: none; border: 0; background: #e6ecea; margin-top: 3px }
+.family-option progress::-webkit-progress-bar { background: #dee9e5 }
+.family-option progress::-webkit-progress-value { background: #209578 }
+.family-pager { display: flex; justify-content: space-between; align-items: center; padding: 9px 16px; border-top: 1px solid var(--line) }
+#family-back { display: none }
+#family-empty { padding: 40px 26px; text-align: center; color: var(--sub); overflow-wrap: anywhere }
+#family-detail-content { flex: 1; min-height: 0; display: flex; flex-direction: column }
+.family-overview { background: #f1f9f5; padding: 18px 25px 12px; display: flex; justify-content: space-between; align-items: center; gap: 10px }
+#family-name { color: #113e34; font-size: 32px; letter-spacing: -.4px; line-height: 1.25; overflow-wrap: anywhere }
+#family-subtitle { color: #57746a; font-size: 13px }
+#family-recap { min-height: 34px; font-size: 13px; padding: 0 12px }
+#family-stats { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); background: #f1f9f5; padding: 8px 24px 18px }
+#family-stats div { display: grid; text-align: center; font-size: 13px; color: #57746a }
+#family-stats div + div { border-left: 1px solid #d7e9e1 }
+#family-stats strong { font-size: 21px; color: #213e36 }
+#family-stats div:first-child strong { color: var(--accent) }
+.family-view { display: flex; gap: 16px; margin: 4px 24px 0; align-items: center }
+.family-view button { color: var(--sub); border-radius: 0; padding: 12px 4px; border-bottom: 2px solid transparent }
+.family-view [aria-pressed=true] { color: var(--deep); font-weight: 650; border-color: var(--accent) }
+#family-help { margin-left: auto; color: var(--sub); font-size: 12px }
+#family-members { margin: 0 22px; display: flex; flex-direction: column }
+#family-members .family-batch { margin-top: auto; flex-shrink: 0 }
+.family-note { border-top: 1px solid var(--line); color: var(--sub); padding: 9px 22px; font-size: 12px }
+.families-page #toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); max-width: 92%;
+  background: #163d34; color: #fff; padding: 10px 16px; border-radius: 10px; width: max-content; z-index: 10 }
+.families-page #toast.error { background: #90392d }
+.family-tree,.family-tree ul { list-style: none; padding: 0; margin: 0; --indent: 32px; --connector: #a8cdc0 }
+.family-tree { border-top: 1px solid var(--line); padding-block: 12px }
+.family-tree ul { margin-left: calc(var(--indent) / 2) }
+.family-tree li { position: relative }
+.family-tree ul > li { padding: 10px 0 0 var(--indent) }
+.family-tree ul > li::before,.family-tree ul > li::after { position: absolute; content: ''; top: 0; left: 0;
+  border-left: 1px solid var(--connector) }
+.family-tree ul > li::before { width: var(--indent); height: 33px; border-bottom: 1px solid var(--connector); border-radius: 0 0 0 9px }
+.family-tree ul > li:not(:last-child)::after { bottom: 0 }
+.family-node { display: flex; width: 100%; flex-wrap: wrap; gap: 6px 12px; padding: 10px 12px; border: 1px solid #dce5e2;
+  justify-content: flex-start; text-align: left; white-space: normal; overflow-wrap: anywhere; background: #fafcfb }
+.family-tree > li > .family-node { background: #e6f5ef; border-color: #b4dbcc }
+.family-node:hover { border-color: var(--accent) }
+.family-node strong { font-size: 16px; color: #1d4037 }
+.family-node .family-status { margin-left: auto }
+.family-affix { background: #e6efec; color: var(--deep); font-size: 12px; padding: 2px 6px; border-radius: 5px }
+@media (max-width: 920px) {
+  .family-main { width: 97%; gap: 10px }
+  #family-help { display: none }
+  #family-members,.family-view { margin-inline: 12px }
+  .family-note { padding-inline: 12px }
+}
+@media (max-width: 760px) {
+  .family-top { padding: 9px 14px; gap: 14px; font-size: 13px }
+  .family-top h1 { font-size: 16px; gap: 6px }
+  .family-top img { width: 26px; height: 26px }
+  .family-title { font-size: 12px; gap: 3px 10px; flex-wrap: wrap }
+  .family-title h2 { font-size: 18px }
+  .family-main { grid-template-columns: minmax(0,1fr); width: calc(100% - 20px); padding-block: 10px }
+  .families-page:not(.with-detail) .family-detail,.families-page.with-detail .family-browser { display: none }
+  #family-back { display: block; padding: 7px 14px; text-align: left }
+  .family-overview { padding: 10px 14px 6px }
+  #family-name { font-size: 23px }
+  #family-stats { padding: 4px 3px 10px }
+  #family-stats strong { font-size: 17px }
+  #family-stats div { font-size: 12px }
+  .family-view button { padding-block: 8px }
+  .family-tree,.family-tree ul { --indent: 14px }
+  .family-node { padding: 8px; gap: 4px 7px }
+  .family-node .family-gloss { order: 3; flex-basis: 100% }
+  .family-node .family-status { padding-inline: 4px }
+}
+@media (max-height: 580px) {
+  .family-top,.family-title,.family-note { display: none }
+  .family-main { grid-template-rows: minmax(0,1fr) }
+  #family-stats div { display: flex; flex-direction: column; align-items: center }
+  #family-stats,.family-overview { padding-block: 4px }
+  .family-overview h3 { font-size: 18px }
+  #family-stats strong { font-size: 14px }
+  #family-detail-content { overflow: auto }
+  #family-members { flex: none; overflow: visible }
+}
+#card #card-family input[type=checkbox] { width: 15px; height: 15px; padding: 0; margin: 0; cursor: pointer; accent-color: var(--accent) }
+/* Reader and chapter preview */
+.study-tools { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1.3fr) }
+#open-families { display: flex; align-items: center; justify-content: center; gap: 5px; text-decoration: none;
+  color: var(--deep); background: #f1f6f5; border-radius: 8px; padding: 4px; font-size: 13px; font-weight: 600 }
+#open-families svg { width: 16px; height: 16px }
+#open-families:hover { background: #d9efe6 }
+#card.compact #card-family { display: none }
+#card-family { margin: 0 0 7px; border-radius: 8px; background: #f1f7f5; color: var(--deep) }
+#card-family > summary { cursor: pointer; font-size: 13px; font-weight: 600; padding: 5px 10px }
+.family-card-body { max-height: min(370px,40dvh); overflow: auto; overscroll-behavior: contain;
+  scrollbar-width: thin; padding-inline: 10px; color: var(--ink); font-size: 13px; overflow-wrap: anywhere }
+.family-card-heading { display: flex; justify-content: space-between; padding: 4px 0 7px; gap: 6px }
+.family-link { color: var(--deep); text-decoration: none; text-underline-offset: 3px }
+.family-link:hover { text-decoration: underline }
+#preview-fresh .preview-subhead { flex-wrap: wrap; row-gap: 4px; flex-shrink: 0 }
+#foundation-filter:has(input:checked) { color: var(--deep); font-weight: 600 }
+#foundation-filter:has(input:disabled) { color: var(--sub) }
+.preview-info .family-link { display: block; font-size: 12px; margin-top: 2px; overflow-wrap: anywhere }
+@media (max-width: 525px) {
+  #foundation-filter { order: 2; flex-basis: 100% }
+}
+body[data-theme=night] #open-families { color: #bee0d6; background: #26383b }
+
+/* Shared member actions and definition dialog */
+.family-row,.family-batch { display: flex; gap: 10px; align-items: center; padding: 11px 3px }
+.family-row { border-top: 1px solid var(--line) }
+.family-row:has(input:checked) { background: #ebf8f2 }
+.family-term { flex: 1; min-width: 0; overflow-wrap: anywhere }
+.family-word { font-size: 17px; font-weight: 650; line-height: 1.35; color: #183e35; white-space: normal;
+  max-width: 100%; overflow-wrap: anywhere; text-align: left; border-radius: 4px }
+.family-word:hover { color: var(--deep); text-decoration: underline; text-underline-offset: 3px }
+.family-gloss { color: #526864; font-size: 13px; line-height: 1.5 }
+.family-quick { padding: 5px 9px; border-radius: 7px; background: var(--tint); color: var(--deep); font-size: 13px }
+.family-quick:hover { background: #d9eee5 }
+.family-current { color: var(--sub); font-size: 12px }
+.family-status { padding: 3px 8px; border-radius: 6px; font-size: 12px; white-space: nowrap;
+  font-weight: 500; background: #eff2f2; color: #526563 }
+.family-status.mastered { background: #dbf4e7; color: #066548 }
+.family-status.learning { background: #fff1d7; color: #855308 }
+.family-status.difficult { color: #a84632; background: #fbe6e2 }
+.family-status.inferred { color: #326195; background: #e9f1fb }
+.family-books { font-size: 12px; color: var(--sub); margin-top: 4px; overflow-wrap: anywhere }
+.family-books summary { cursor: pointer; width: fit-content; color: var(--deep) }
+.family-books p { margin-block: 3px }
+.family-batch { flex-wrap: wrap; position: sticky; bottom: 0; background: #fff; border-top: 1px solid var(--line);
+  gap: 6px 12px; justify-content: space-between }
+.family-batch label { display: flex; cursor: pointer; gap: 5px; align-items: center; font-size: 13px }
+.family-batch small { color: var(--sub); margin-right: auto }
+.family-batch .primary { padding: 0 12px; min-height: 34px; font-size: 13px }
+.family-batch input,.family-row input { flex-shrink: 0; width: 15px; height: 15px; margin: 0; accent-color: var(--accent); cursor: pointer }
+.family-row input:disabled { visibility: hidden }
+.family-card-body .family-batch { background: #f1f7f5; font-size: 12px }
+.family-card-body .family-row { padding-block: 7px }
+.family-card-body .family-word { font-size: 15px }
+.family-card-body .family-quick { background: white }
+.family-dialog { width: min(550px,95vw); max-height: min(84dvh,810px); padding: 0; border: 1px solid #d5e0dd;
+  border-radius: 16px; color: var(--ink); overflow: hidden; box-shadow: 0 12px 48px #14302a30 }
+.family-dialog[open] { display: flex; flex-direction: column }
+.family-dialog h2 { overflow-wrap: anywhere }
+.family-dialog .icon { font-size: 23px }
+.family-dialog-body { min-height: 0; padding: 15px 20px; overflow: auto; overflow-wrap: anywhere; scrollbar-width: thin }
+.family-dialog-body .od-choice { display: block; cursor: text }
+.family-dialog-body .od-main { display: block }
+.family-wait,.family-meaning,.family-saved { padding-block: 9px; white-space: pre-wrap }
+.family-wait { color: var(--sub); font-size: 13px }
+.family-saved { color: var(--deep) }
+.family-face { min-height: 180px; display: grid; align-content: center; justify-items: center; gap: 16px }
+.family-face h3 { font-size: 30px; font-weight: 650; color: #183e35 }
+.family-face p { font-size: 17px }
+.family-dialog .family-batch small { margin: 0 }
+@media (max-width:480px) {
+  .family-row { gap: 5px }
+  .family-batch { gap: 5px }
+  .family-batch label,.family-batch .text-btn,.family-batch .primary { font-size: 12px }
+  .family-batch .primary,.family-quick,.family-status { padding-inline: 5px }
+  .family-row .family-word { font-size: 15px }
+}
+/* Leave room for the editable definition above the fixed save actions. */
+@media (max-height: 610px) {
+  #card.has-open #form-body:has(#card-family:not([hidden])) #lookup-body {
+    min-height: min(156px,28dvh); max-height: 28dvh
+  }
+}
+.family-option .family-match { color: var(--deep); font-weight: 500; font-size: 13px }

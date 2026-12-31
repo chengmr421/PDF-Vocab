@@ -1,8 +1,10 @@
 import {keyOf, lookupKey, shardOf} from './core.mjs';
 import {inflectionRoot, listsForm, ordinaryGroup, properGroup, wordKeys} from './dictionary-matching.mjs';
-import {preferences,today,tomorrow,dailyQuota,schedule} from './study.mjs';
+import {preferences,today,tomorrow,dailyQuota,schedule,localDay} from './study.mjs';
+import {termKey} from './learning.mjs';
+import {dictionaryIndex} from './word-matches.mjs';
+import {addLookup,weekStart,hasOldDates,trimLookupDates,reviewTotals} from './study-tools.mjs';
 
-import {addLookup} from './study-tools.mjs';
 let database;
 function openDatabase() {
   if (database) return database;
@@ -26,6 +28,7 @@ function openDatabase() {
       const db = request.result;
       db.onversionchange = () => { db.close(); database = null; };
       resolve(db);
+      maintainLookupDates();
     };
     request.onerror = () => reject(request.error);
   });
@@ -48,6 +51,47 @@ async function run(storeName, mode, work) {
     }
   });
 }
+async function pruneLookupDates(cutoff) {
+  const rows = await run('lookups','readonly',store=>store.getAll());
+  const stale = rows.filter(entry=>hasOldDates(entry,cutoff));
+  if (!stale.length) return;
+  const {root} = await dictionaryIndex();
+  // Re-read in the write transaction. A concurrent lookup or deletion
+  // during dictionary loading must never be overwritten by an old snapshot.
+  await run(['lookups','words'],'readwrite',(store,words)=>{
+    const cards = words.getAll();
+    cards.onsuccess = () => {
+      const reviews = reviewTotals(cards.result,root);
+      for (const {term,book,page,start} of stale) {
+        const read = store.get([term,book,page,start]);
+        read.onsuccess = () => {
+          const entry = read.result;
+          if (entry && hasOldDates(entry,cutoff)) {
+            store.put(trimLookupDates(entry,cutoff,reviews.get(termKey(term,root))));
+          }
+        };
+      }
+    };
+  });
+}
+
+let maintenance, maintenanceDay, midnight;
+function maintainLookupDates() {
+  const now = Date.now(), day = localDay(now);
+  if (maintenanceDay===day) return maintenance;
+  maintenanceDay = day;
+  clearTimeout(midnight);
+  midnight = setTimeout(maintainLookupDates,tomorrow(now)-now+50);
+  maintenance = pruneLookupDates(weekStart(now)).catch(()=>{
+    // A failed cleanup must not block reading or recording new queries.
+    maintenanceDay = undefined;
+  });
+  return maintenance;
+}
+if (typeof document!=='undefined') document.addEventListener('visibilitychange',()=>{
+  if (database && !document.hidden) maintainLookupDates();
+});
+
 export class RecordConflict extends Error {
   constructor(latest) {
     super(latest ? '这条生词已在其他页面修改。' : '这条生词已在其他页面删除。');
@@ -249,8 +293,12 @@ export const studyStore = {
       request.onsuccess = () => store.put(addLookup(request.result,{term,book,page,start,...(anchor&&!anchor.endPage?{end:anchor.end}:{})},Date.now()));
     });
   },
-  lookups: term => run('lookups','readonly',s => term ? s.index('term').getAll(term) : s.getAll()),
+  async lookups(term) {
+    await maintainLookupDates();
+    return run('lookups','readonly',s => term ? s.index('term').getAll(term) : s.getAll());
+  },
   ignored: () => run('study','readonly',s=>s.get('lookup-ignore')),
+  clearIgnored: () => run('study','readwrite',s=>s.delete('lookup-ignore')),
   ignore(words,enabled) {
     return run('study','readwrite',s=>{
       const read=s.get('lookup-ignore');
@@ -261,19 +309,29 @@ export const studyStore = {
       };
     });
   },
-  clearLookups(matchesBook) {
+  clearLookups(matchesBook,normalize=term=>term,{pruneOrphans=false}={}) {
     return run(['lookups','study'],'readwrite',(store,study) => {
       if (!matchesBook) {study.delete('lookup-ignore');return store.clear();}
-      const removed = new Map();
+      // The history panel groups inflections. Keep its global preference if
+      // another book or a manual search still has a record for the same word.
+      const removed = new Map(), kept = new Set();
+      const ignored = study.get('lookup-ignore');
       const scan = store.openCursor();
       scan.onsuccess = () => {
         const cursor = scan.result;
-        if (!cursor) return;
-        const {book,term,count} = cursor.value;
-        if (book && matchesBook(book)) {
-          removed.set(term,(removed.get(term) || 0) + count);
-          cursor.delete();
+        if (!cursor) {
+          if (!ignored.result) return;
+          const next = ignored.result.filter(word=>kept.has(word) || (!pruneOrphans && !removed.has(word)));
+          if (!next.length) study.delete('lookup-ignore');
+          else if (next.length!==ignored.result.length) study.put(next,'lookup-ignore');
+          return;
         }
+        const {book,term,count} = cursor.value;
+        const word = normalize(term);
+        if (book && matchesBook(book)) {
+          removed.set(word,(removed.get(word) || 0) + count);
+          cursor.delete();
+        } else kept.add(word);
         cursor.continue();
       };
       return {result:removed};

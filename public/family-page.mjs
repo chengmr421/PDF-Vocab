@@ -10,7 +10,8 @@ const search = $('family-search'), sort = $('family-sort'), scope = $('family-sc
 const changes = typeof BroadcastChannel==='function' ? new BroadcastChannel('pdf-vocab-sync') : null;
 const known = createKnownIndex({current:{}},onState,status);
 let index, state, progress, items, lookups, groups, filtered, selected, page = 0, tree = false;
-let revision = 0, notification, selection = new Set(), routeWord = '', missing = '';
+let revision = 0, notification, selection = new Set(), missing = '';
+let destination = readDestination();
 const narrow = matchMedia('(max-width: 760px)');
 
 function toast(message,error) {
@@ -51,19 +52,35 @@ function onState(next) {
   }
 }
 
+function readDestination() {
+  const [raw,mode] = location.hash.slice(1).split('?');
+  tree = mode==='tree';
+  if (/^card=\d+$/.test(raw)) return {card:Number(raw.slice(5))};
+  if (/^group=[sf]\d+$/.test(raw)) return {group:raw.slice(6)};
+  // Remove legacy #word links before waiting on the dictionary or storage.
+  if (location.hash) history.replaceState(null,'',location.pathname);
+  try { return {word:decodeURIComponent(raw)}; } catch { return {}; }
+}
 function route() {
   if (!state) return;
-  const [raw,mode] = location.hash.slice(1).split('?');
-  try { routeWord = decodeURIComponent(raw); } catch { routeWord = ''; }
-  tree = mode==='tree';
-  const root = index.find(routeWord,state.root)?.root;
-  missing = routeWord && !root ? routeWord : '';
-  selected = groups.find(g=>g.root===root);
-  if (!routeWord) selected = undefined;
+  const {card,group,word} = destination;
+  const term = card!=null ? items.find(item=>item.id===card)?.word : word;
+  const id = group || (term && index.find(term,state.root)?.id);
+  selected = groups.find(g=>g.id===id);
+  missing = '';
+  if (!selected) {
+    if (term) missing = '暂未收录「'+term+'」的家族，可在列表中搜索其他词。';
+    else if (card!=null) missing = '本机找不到这条生词，可能已被移除。';
+    else if (group) missing = '当前家族索引没有这组词，请在列表中重新搜索。';
+  }
+  if (word) {
+    destination = {};
+    updateAddress();
+  }
   selection = new Set();
   search.value = '';
   scope.value = 'all';
-  document.body.classList.toggle('with-detail',!!routeWord);
+  document.body.classList.toggle('with-detail',!!selected || !!missing);
   filter(true);
 }
 
@@ -127,7 +144,7 @@ function drawList() {
   list.querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest'});
 }
 function updateAddress() {
-  const fragment = selected ? '#'+selected.root+(tree?'?tree':'') : '';
+  const fragment = selected ? '#group='+selected.id+(tree?'?tree':'') : '';
   history.replaceState(null,'',location.pathname+fragment);
 }
 function choose(group,show) {
@@ -147,7 +164,7 @@ function drawSelected() {
   $('family-empty').hidden = !!g;
   $('family-detail-content').hidden = !g;
   if (!g) {
-    $('family-empty').textContent = missing ? '暂未收录「'+missing+'」的家族，可在列表中搜索其他词。':'没有符合条件的词汇家族。';
+    $('family-empty').textContent = missing || '没有符合条件的词汇家族。';
     return;
   }
   $('family-name').textContent = g.root;
@@ -180,7 +197,7 @@ $('family-table').onclick = $('family-graph').onclick = event=>{
   container.scrollTop = 0;
 };
 search.oninput = scope.onchange = sort.onchange = ()=>{ list.scrollTop = 0; filter(); };
-window.addEventListener('hashchange',route);
+window.addEventListener('hashchange',()=>{ destination = readDestination(); route(); });
 changes?.addEventListener('message',refresh);
 window.addEventListener('pageshow',event=>{ if (event.persisted) refresh(); });
 document.addEventListener('visibilitychange',()=>{ if (!document.hidden) refresh(); });

@@ -258,9 +258,8 @@ export function createPreview({reader,known,items,updated,closeDrawer}) {
   function showBasis(meta,basis) {
     meta.querySelector('.family-link')?.remove();
     if (!basis) return;
-    const link = familyLink(basis.word,(basis.inferred?'推定熟词':'已掌握')+' · '+basis.word+' ↗');
+    const link = familyLink(basis.groupId,(basis.inferred?'推定熟词':'已掌握')+' · '+basis.word+' ↗');
     link.title = '查看同族词 '+basis.word+' 的构词关系';
-    link.href += '?tree';
     meta.append(link);
   }
   const locationFor = row => previewSource(row,margins.checked);

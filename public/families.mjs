@@ -11,7 +11,9 @@ export function indexFamilies(rows,limited = false) {
   }
   for (const member of members.values()) {
     if (member.parent) members.get(member.parent).children.push(member);
-    else groups.push({root:member.word,tree:member,members:[]});
+    // Use the catalog order, never the user's search text or progress order.
+    // The built-in and downloaded catalogs have different numbering.
+    else groups.push({id:(limited?'s':'f')+(groups.length+1),root:member.word,tree:member,members:[]});
   }
   function visit(group,member) {
     byWord.set(member.word,group);
@@ -47,7 +49,7 @@ export function relatedBasis(index,word,library) {
     if (!source || source === 'exclude') continue;
     const direct = member.parent === word || parent === member.word;
     const rank = (source === 'reading' ? 0 : 2) + Number(direct);
-    if (!best || rank > best.rank) best = {word:member.word,inferred:source === 'reading',rank};
+    if (!best || rank > best.rank) best = {groupId:group.id,word:member.word,inferred:source === 'reading',rank};
   }
   return best;
 }

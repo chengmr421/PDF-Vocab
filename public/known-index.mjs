@@ -1,8 +1,8 @@
 import {sentenceAt,tidyText} from './core.mjs';
 import {fingerprint,shelf,prefs as readingPrefs} from './reading-store.mjs';
 import {sampleName,pdfTask,readChapters} from './pdf-document.mjs';
-import {wordForms} from './word-matches.mjs';
-import {wordRoots,groupSources,library,readingEvidence} from './known-words.mjs';
+import {dictionaryIndex} from './word-matches.mjs';
+import {groupSources,library,readingEvidence} from './known-words.mjs';
 import {scanBook,pages,boundaries} from './known-scan.mjs';
 import {studyStore} from './storage.mjs';
 import {termKey} from './learning.mjs';
@@ -143,12 +143,6 @@ async function analyze({id,reader,items,rules,root,hasForms,force,check,progress
   }
 }
 
-let dictionary;
-async function dictionaryIndex() {
-  const forms = await wordForms();
-  return dictionary ||= {root:wordRoots(forms),hasForms:!!Object.keys(forms).length};
-}
-
 function decorateChapters(data,items,rules) {
   const byId = new Map(items.map(item => [item.id,item]));
   for (const chapter of data.chapters) {
@@ -160,21 +154,17 @@ function decorateChapters(data,items,rules) {
 
 // A book cleanup is scoped by document fingerprint, never by filename.
 // With no predicate, clear only the lookup history (including manual searches).
-export async function clearHistory(matchesBook) {
-  const removed = new Map();
+export async function clearHistory(matchesBook,options) {
+  let removed;
   if (matchesBook) {
     const {root} = await dictionaryIndex();
-    const counts = await studyStore.clearLookups(matchesBook);
+    removed = await studyStore.clearLookups(matchesBook,term=>termKey(term,root),options);
     try{
       const prefix='pdf-vocab:reading:skipped:';
       for(const key of Object.keys(localStorage)){
         if(key.startsWith(prefix)&&matchesBook(key.slice(prefix.length)))readingPrefs.set('skipped:'+key.slice(prefix.length),null);
       }
     }catch{ /* Local storage may be disabled. */ }
-    for (const [term,n] of counts) {
-      const key = termKey(term,root);
-      removed.set(key,(removed.get(key) || 0) + n);
-    }
   } else await studyStore.clearLookups();
   await access(['settings','books'],'readwrite',(settings,books) => {
     if (matchesBook) {

@@ -72,6 +72,7 @@ module.exports = async function families({browser,origin,out}) {
     await page.click('#card-family > summary');
     await page.waitForSelector(row('helpful'));
     assert.ok(await page.isDisabled(row('help')+' input'));
+    assert.match(await page.getAttribute('#card-family .family-link','href'),/^\.\/families\.html#group=f\d+\?tree$/);
     await page.click(row('helpful')+' .family-word');
     await page.waitForSelector('.family-dialog .od-example');
     await page.keyboard.press('Escape');
@@ -103,6 +104,7 @@ module.exports = async function families({browser,origin,out}) {
     assert.match(await tab.innerText(row('help')),/Family\.pdf/);
     await shot(tab,'list');
     await tab.click('#family-graph');
+    assert.match(new URL(tab.url()).hash,/^#group=f\d+\?tree$/);
     assert.ok(await tab.isVisible('.family-tree ul ul .family-node:has-text("helpfulness")'));
     assert.match(await tab.innerText('.family-tree'),/-ful/);
     await shot(tab,'tree');
@@ -158,6 +160,10 @@ module.exports = async function families({browser,origin,out}) {
     const graph = await popup(page,'.preview-row:has(strong:text-is("application")) .family-link');
     await graph.waitForSelector('.family-tree');
     assert.equal(await graph.innerText('#family-name'),'apply');
+    assert.match(new URL(graph.url()).hash,/^#group=f\d+\?tree$/);
+    await graph.reload();
+    await graph.waitForSelector('.family-tree');
+    assert.equal(await graph.innerText('#family-name'),'apply');
     await graph.close();
     await basis.locator('input').check();
     await page.click('#preview-add');
@@ -170,6 +176,7 @@ module.exports = async function families({browser,origin,out}) {
     await limited.waitForSelector('#family-loading:has-text("仅显示内置家族")');
     assert.equal(await limited.innerText('#family-name'),'apply');
     await limited.waitForSelector('.family-tree');
+    assert.match(new URL(limited.url()).hash,/^#group=s\d+\?tree$/);
     await limited.close();
     const additions = await page.evaluate(async ()=>{
       const {records} = await import('/storage.mjs');

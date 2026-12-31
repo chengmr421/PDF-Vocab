@@ -109,7 +109,7 @@ export function historyPanel({known,updated,items,follow,manual,reader}) {
     const type=filter.value, field=type==='week'?'recent':order.value;
     const val=r=>field==='books'?r.books.size:field==='latest'?r.last:r[field];
     return rows.filter(r=>hidden.has(r.word)===(type==='hidden') && r.word.includes(q) &&
-      (type==='miss'?!r.cards.length:type==='books'?r.books.size>=2:type==='again'?r.mastered&&r.count>=3&&(!r.last||r.last>Math.max(...r.cards.map(x=>x.review?.last||0))):
+      (type==='miss'?!r.cards.length:type==='books'?r.books.size>=2:type==='again'?r.mastered&&r.count>=3&&r.afterReview:
       type==='week'?r.recent>0:true)).sort((a,b)=>val(b)-val(a)||b.count-a.count);
   };
   async function recover(rows) {
@@ -151,7 +151,7 @@ export function historyPanel({known,updated,items,follow,manual,reader}) {
     hidden=new Set(ignoreList);
     root=state.root; documents=state.documents;
     ui.load(lookupRows(lookups,items(),root,state.library));
-    ui.note.textContent=message||'点击单词核对释义。旧记录计入累计次数，近 7 天仅统计升级后的查询。反复查指累计至少 3 次，有日期时还要求掌握后查过。';
+    ui.note.textContent=message||'查词日期和时间只保留今天及前 6 天，累计次数和来源保留。反复查指累计至少 3 次，有时间记录时还要求掌握后查过。';
   }
   function apply(kind){
     const rows=ui.selected;

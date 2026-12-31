@@ -127,7 +127,7 @@ async function showDetail(item) {
   const token = detailId;
   const status = $('sense-status');
   $('detail-term').textContent = item.word;
-  $('detail-family').href = './families.html#' + encodeURIComponent(item.word);
+  $('detail-family').href = './families.html' + (Number.isSafeInteger(item.id) ? '#card='+item.id : '');
   const state = {learning:'学习中',difficult:'需巩固',mastered:'已掌握'}[studyState(item)];
   $('detail-review').textContent = !item.review ? '新词 · 待首次复习'
     : state + ' · 已复习 ' + item.review.count + ' 次 · ' + (isDue(item) ? '已到复习时间'

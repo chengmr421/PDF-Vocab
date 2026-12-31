@@ -3,6 +3,7 @@ import {createBookmarks} from './bookmarks.mjs';
 import {createFolderPicker} from './folder-picker.mjs';
 import {sampleName} from './pdf-document.mjs';
 import {clearHistory} from './known-index.mjs';
+import {studyStore} from './storage.mjs';
 
 const $ = id => document.getElementById(id);
 const kinds = {copy:'浏览器副本', link:'关联原文件', manual:'仅记位置'};
@@ -257,9 +258,9 @@ export function createBooks({reader, ask, toast, onShelfChange, onPreview}) {
     return promptAgain(item,null,'没有可用的浏览器副本或文件关联。请选择原 PDF，打开后将定位到收藏位置。',item);
   }
 
-  async function clean(matchesBook) {
+  async function clean(matchesBook,options) {
     try {
-      await clearHistory(matchesBook);
+      await clearHistory(matchesBook,options);
       changes?.postMessage({cleared:true});
       toast(matchesBook ? '已清理对应书籍的查词和章节记录' : '已清除全部查词记录');
     } catch {
@@ -269,15 +270,22 @@ export function createBooks({reader, ask, toast, onShelfChange, onPreview}) {
     }
   }
   $('clear-removed').onclick = () => ask('清理已移除书籍的记录',
-    '永久清除已从最近阅读移除的书籍所对应的查词记录、章节统计、分章设置和旧记录关联。保留生词、原句、来源和复习进度。此操作无法撤销。',
+    '永久清除已移除书籍的查词记录、章节统计、分章设置和旧记录关联。同时移除所有已无查词记录的忽略词。保留其他书籍和手动查询仍在用的忽略设置、生词、原句、来源和复习进度。此操作无法撤销。',
     '确认清理',async () => {
       await pendingSave;
       const keep = new Set((await shelf.list()).map(doc => doc.id));
       keep.add('sample');
-      await clean(id => !keep.has(id));
+      await clean(id => !keep.has(id),{pruneOrphans:true});
+    });
+  $('clear-ignored').onclick = () => ask('清空查词忽略列表',
+    '清空所有书籍和手动查询共用的忽略列表，包括旧版遗留的忽略词。被忽略的查词记录将重新显示。保留查词记录、预习排除项、生词和复习进度。此操作无法撤销。',
+    '确认清空',async () => {
+      await studyStore.clearIgnored();
+      changes?.postMessage({cleared:true});
+      toast('已清空查词忽略列表');
     });
   $('clear-lookups').onclick = () => ask('清除全部查词记录',
-    '永久清除所有书籍及手动查询的词语、位置和次数。查词计数将重新开始。保留生词、章节统计、复习进度和自测结果。此操作无法撤销。',
+    '永久清除所有书籍及手动查询的词语、位置、次数、日期和查词忽略列表。查词计数将重新开始。保留生词、章节统计、复习进度和自测结果。此操作无法撤销。',
     '确认清除',() => clean());
 
   async function list() {
@@ -332,7 +340,7 @@ export function createBooks({reader, ask, toast, onShelfChange, onPreview}) {
         if (erase) await clean(book => book === id);
         else onShelfChange?.();
         await list();
-      },'同时清除本书的查词记录、章节统计、分章设置和旧记录关联（无法撤销）');
+      },'同时清除本书的查词记录、章节统计、分章设置、旧记录关联和仅在本书查过的词的忽略设置。其他书籍或手动查询仍在用的忽略设置会保留（无法撤销）');
       row.append(button,remove);
       target.append(row);
     }

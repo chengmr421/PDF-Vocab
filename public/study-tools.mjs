@@ -7,6 +7,35 @@ export function weekStart(now) {
   const day = new Date(localDay(now));
   return day.setDate(day.getDate()-6);
 }
+export function hasOldDates(entry,cutoff) {
+  return entry.last < cutoff || Object.keys(entry.days || {}).some(day=>+day<cutoff);
+}
+// Once an exact time expires, keep only the review count needed to tell
+// whether a term was queried again after its most recent review.
+export function reviewTotals(items,root) {
+  const totals = new Map();
+  for (const item of items) {
+    if (!item.review) continue;
+    const key = termKey(item.word,root);
+    const stats = totals.get(key) || {last:0,count:0};
+    stats.last = Math.max(stats.last,item.review.last || 0);
+    stats.count += item.review.count || 0;
+    totals.set(key,stats);
+  }
+  return totals;
+}
+export function trimLookupDates(entry,cutoff,review) {
+  const next = {...entry};
+  if (entry.last < cutoff) {
+    next.reviewCount = entry.last > (review?.last || 0) ? (review?.count || 0) : -1;
+    delete next.last;
+  }
+  if (entry.days) {
+    next.days = Object.fromEntries(Object.entries(entry.days).filter(([day])=>+day>=cutoff));
+    if (!Object.keys(next.days).length) delete next.days;
+  }
+  return next;
+}
 // Older installations have cumulative counts but no timestamps.
 export function addLookup(old,position,now) {
   const cutoff = weekStart(now), days = Object.fromEntries(Object.entries(old?.days || {}).filter(([day])=>+day>=cutoff));
@@ -15,21 +44,26 @@ export function addLookup(old,position,now) {
   return {...position,count:(old?.count || 0)+1,days,last:now};
 }
 export function lookupRows(entries,items,root,library,now=Date.now()) {
-  const cutoff = weekStart(now), rows = new Map();
+  const cutoff = weekStart(now), rows = new Map(), reviews = reviewTotals(items,root);
   for (const entry of entries) {
     const word = termKey(entry.term,root);
+    const place = hasOldDates(entry,cutoff) ? trimLookupDates(entry,cutoff,reviews.get(word)) : entry;
     if (!rows.has(word)) rows.set(word,{word,count:0,recent:0,last:0,books:new Set(),places:[],cards:[],
       source:library?.words.get(word)?.source});
     const row = rows.get(word);
     row.count += entry.count;
-    row.last = Math.max(row.last,entry.last || 0);
-    for (const [day,n] of Object.entries(entry.days || {})) if (+day>=cutoff && +day<=now) row.recent+=n;
+    row.last = Math.max(row.last,place.last || 0);
+    for (const [day,n] of Object.entries(place.days || {})) if (+day<=now) row.recent+=n;
     if (entry.book) row.books.add(entry.book);
-    row.places.push(entry);
+    row.places.push(place);
   }
   for (const item of items) rows.get(termKey(item.word,root))?.cards.push(item);
   for (const row of rows.values()) {
     row.places.sort((a,b)=>(b.last||0)-(a.last||0));
+    const review = reviews.get(row.word);
+    const expired = row.places.filter(p=>p.reviewCount!=null);
+    row.afterReview = row.last ? row.last>(review?.last || 0)
+      : !expired.length || expired.some(p=>p.reviewCount===(review?.count || 0));
     row.mastered = row.cards.length>0 && row.cards.every(item=>studyState(item)==='mastered');
     row.label = row.cards.length ? row.mastered ? '复习已掌握' : row.cards.some(c=>studyState(c)==='difficult') ? '需巩固' : '学习中'
       : ({reading:'推定掌握',manual:'已确认',exclude:'已排除'})[row.source] || '未收藏';

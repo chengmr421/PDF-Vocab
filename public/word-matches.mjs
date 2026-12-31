@@ -1,5 +1,6 @@
 import {keyOf, tidyText} from './core.mjs';
 import {studyState} from './study.mjs';
+import {wordRoots} from './known-words.mjs';
 
 let loading;
 export function wordForms() {
@@ -7,6 +8,12 @@ export function wordForms() {
     if (!response.ok) throw Error();
     return response.json();
   }).catch(() => ({}));
+}
+
+let dictionary;
+export async function dictionaryIndex() {
+  const forms = await wordForms();
+  return dictionary ||= {root:wordRoots(forms),hasForms:!!Object.keys(forms).length};
 }
 
 // Keep offsets in the original UTF-16 string. Only normalize the keys, so a

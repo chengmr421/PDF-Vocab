@@ -17,9 +17,9 @@ export function button(text,action,cls='text-btn') {
   b.onclick = action;
   return b;
 }
-export function familyLink(word,label) {
+export function familyLink(groupId,label) {
   const link = el('a','family-link',label);
-  link.href = './families.html#' + encodeURIComponent(word);
+  link.href = './families.html' + (groupId ? '#group='+groupId+'?tree' : '');
   link.target = '_blank';
   link.rel = 'noopener';
   return link;
@@ -254,14 +254,13 @@ export function createCardFamily({known,items,updated,toast}) {
       const match = index.find(term,state.root);
       const header = el('div','family-card-heading');
       header.append(el('span','',match ? match.root+' · '+match.members.length+' 词':'暂未收录这个词的家族'),
-        familyLink(match?.root || '','查看全部家族 ↗'));
+        familyLink(match?.id,'查看全部家族 ↗'));
       if (!match) { body.replaceChildren(header); return; }
       const progress = familyProgress(state,items(),lookups);
       const group = progress.describe(match);
       const current = index.byWord.has(term)?term:state.root(term);
       caption.textContent = '词汇家族 · 已掌握 '+group.mastered+' / '+group.members.length;
       header.lastChild.textContent = '查看构词图 ↗';
-      header.lastChild.href += '?tree';
       const box = el('div');
       memberList(box,group,{state,progress,confirm:known.confirm,updated,toast,current,selection});
       body.replaceChildren(header,box);

@@ -36,6 +36,7 @@ module.exports = async function privacy({browser,origin}) {
     await page.goto('/');
     await page.waitForSelector('#sample-badge');
     const history = () => page.evaluate(async () => (await import('/storage.mjs')).studyStore.lookups());
+    const ignored = () => page.evaluate(async () => (await (await import('/storage.mjs')).studyStore.ignored()) || []);
     async function until(check) {
       for (let remaining=100;remaining>0;remaining--) {
         if (await check()) return;
@@ -103,6 +104,13 @@ module.exports = async function privacy({browser,origin}) {
     await page.check('#confirm-extra');
     await page.keyboard.press('Escape');
     assert.equal((await history()).length,3);
+    await page.evaluate(async bookId=>{
+      const {studyStore} = await import('/storage.mjs');
+      await studyStore.lookup('notebook',{bookId});
+      await studyStore.lookup('personal phrase',{bookId});
+      await studyStore.ignore(['notebook','gleam','personal phrase','orphan'],true);
+      localStorage.setItem('pdf-vocab:reading:skipped:'+bookId,JSON.stringify(['notebook']));
+    },b);
     await page.locator('.recent-row.is-current .recent-remove').click();
     assert.equal(await page.isChecked('#confirm-extra'),false);
     await page.check('#confirm-extra');
@@ -111,6 +119,8 @@ module.exports = async function privacy({browser,origin}) {
     assert.deepEqual(await page.evaluate(key=>window.statsFor(key),b),{book:false,linked:0});
     assert.ok((await page.evaluate(key=>window.statsFor(key),a)).book);
     assert.deepEqual((await history()).map(e=>e.book).sort(),['',a]);
+    assert.deepEqual(await ignored(),['gleam','personal phrase','orphan']);
+    assert.equal(await page.evaluate(id=>localStorage.getItem('pdf-vocab:reading:skipped:'+id),b),null);
     assert.deepEqual(await page.evaluate(async key=>{
       const {shelf}=await import('/reading-store.mjs');
       return [!!await shelf.source(key),!!await shelf.get(key),(await (await import('/storage.mjs')).records.all()).length];
@@ -120,11 +130,23 @@ module.exports = async function privacy({browser,origin}) {
     await page.waitForSelector('.recent-row',hidden);
     assert.ok((await page.evaluate(key=>window.statsFor(key),a)).book);
     assert.ok((await history()).some(e=>e.book===a));
+    assert.deepEqual(await ignored(),['gleam','personal phrase','orphan']);
     await page.click('#clear-removed');
     await page.waitForSelector('#confirm-extra',hidden);
     await page.click('#confirm-action');
     await until(async () => !(await stats(a)).book);
     assert.deepEqual((await history()).map(e=>e.term),['personal phrase']);
+    assert.deepEqual(await ignored(),['personal phrase']);
+    const before = await history();
+    await page.click('#clear-ignored');
+    await page.keyboard.press('Escape');
+    assert.deepEqual(await ignored(),['personal phrase']);
+    await page.click('#clear-ignored');
+    await page.click('#confirm-action');
+    await until(async()=>!(await ignored()).length);
+    assert.deepEqual(await history(),before);
+    await page.evaluate(async()=> (await import('/storage.mjs')).studyStore.ignore(['personal phrase'],true));
+    console.log('PASS: scoped ignores, shared and manual terms, orphan cleanup and separate reset with cancellation');
     await page.click('#clear-lookups');
     await page.click('#confirm-action');
     await until(async()=>!(await history()).length);
@@ -132,6 +154,7 @@ module.exports = async function privacy({browser,origin}) {
     await page.reload();
     await page.waitForSelector('#count:text-is("2")');
     assert.deepEqual(await history(),[]);
+    assert.deepEqual(await ignored(),[]);
     console.log('PASS: optional per-book cleanup isolates same-name books, clears orphan statistics and manual history, keeps saved cards');
 
     async function terms(tab,button) {
@@ -152,7 +175,69 @@ module.exports = async function privacy({browser,origin}) {
     await page.fill('#find-word','personal');
     assert.equal(await terms(page,'#export-filtered'),'\ufeff"单词或短语"\r\n"personal phrase"\r\n');
     assert.deepEqual((await terms(page,'#export-words')).trim().split('\r\n').sort(),all.trim().split('\r\n').sort());
-    assert.deepEqual(errors,[]);
     console.log('PASS: terms-only CSV on both pages and filtered lists, no filenames, context, definitions or external requests');
+
+    await page.click('.term:text-is("personal phrase")');
+    const href = await page.getAttribute('#detail-family','href');
+    assert.match(href,/^\.\/families\.html#card=\d+$/);
+    const [family] = await Promise.all([page.waitForEvent('popup'),page.click('#detail-family')]);
+    await family.waitForSelector('#family-empty:has-text("personal phrase")');
+    assert.equal(family.url(),new URL(href,origin).href);
+    await family.reload();
+    await family.waitForSelector('#family-empty:has-text("personal phrase")');
+    await family.goto('/families.html#card=999999');
+    await family.waitForSelector('#family-empty:has-text("找不到")');
+    await family.goto('/families.html#personal%20phrase');
+    await family.waitForSelector('#family-empty:has-text("personal phrase")');
+    assert.equal(family.url(),origin+'/families.html');
+    await family.close();
+    assert.deepEqual(await history(),[]);
+    console.log('PASS: card ID navigation, reload, missing cards and removal of legacy words from URLs');
+
+    const {day,cutoff,old} = await page.evaluate(async()=>{
+      const {weekStart} = await import('/study-tools.mjs');
+      const {localDay} = await import('/study.mjs');
+      const day = localDay(Date.now()), cutoff = weekStart(day), old = cutoff-60*86400000;
+      await new Promise((resolve,reject)=>{
+        const request = indexedDB.open('pdf-vocab');
+        request.onsuccess = ()=>{
+          const db=request.result, tx=db.transaction('lookups','readwrite'), store=tx.objectStore('lookups');
+          const place={term:'gleam',book:'archived',page:7,start:33,end:38,count:12};
+          store.put({...place,last:old+100,days:{[old]:2}});
+          store.put({...place,book:'',start:-1,last:cutoff,days:{[old]:3,[cutoff]:1}});
+          store.put({...place,term:'legacy'});
+          tx.oncomplete=()=>{db.close();resolve();};
+          tx.onabort=()=>reject(tx.error);
+        };
+      });
+      return {day,cutoff,old};
+    });
+    const raw = ()=>page.evaluate(()=>new Promise((resolve,reject)=>{
+      const request=indexedDB.open('pdf-vocab');
+      request.onsuccess=()=>{
+        const db=request.result, get=db.transaction('lookups').objectStore('lookups').getAll();
+        get.onsuccess=()=>{db.close();resolve(get.result);};
+        get.onerror=()=>reject(get.error);
+      };
+    }));
+    assert.ok(JSON.stringify(await raw()).includes(String(old)));
+    await page.reload();
+    await page.waitForSelector('.term');
+    await until(async()=>!(await raw()).some(r=>r.days?.[old]));
+    const [manual,archived,legacy] = await raw();
+    assert.equal(manual.last,cutoff);
+    assert.deepEqual(manual.days,{[cutoff]:1});
+    assert.deepEqual(archived,{term:'gleam',book:'archived',page:7,start:33,end:38,count:12,reviewCount:0});
+    assert.deepEqual(legacy,{term:'legacy',book:'archived',page:7,start:33,end:38,count:12});
+    await page.evaluate(day=>{
+      const tomorrow = new Date(day);
+      tomorrow.setDate(tomorrow.getDate()+1);
+      Date.now = ()=>tomorrow.getTime()+3600000;
+      document.dispatchEvent(new Event('visibilitychange'));
+    },day);
+    await until(async()=>!(await raw()).some(r=>r.days || r.last));
+    assert.deepEqual((await raw()).map(r=>r.count),[12,12,12]);
+    assert.deepEqual(errors,[]);
+    console.log('PASS: startup and rollover remove raw lookup dates without re-querying, preserving legacy counts and anchors');
   } finally { await context.close(); }
 };

@@ -79,11 +79,15 @@ export function splitPreview(rows,saved,library) {
   return {fresh,review,known};
 }
 
-export function previewRecord(row,book) {
-  const {context,anchor} = row;
+export function previewSource(row,hideMargins) {
+  return hideMargins && row.bodySource ? row.bodySource : row;
+}
+
+export function previewRecord(row,book,hideMargins = false) {
+  const {context,anchor,chapter,page} = previewSource(row,hideMargins);
   const start = anchor.start - context.offset;
   const record = {word:row.word,definition:row.definition,bookId:book.id,filename:book.filename,
-    chapter:row.chapter, page:row.page,anchor,
+    chapter,page,anchor,
     sentence:sentenceAt(context.text,start,start+anchor.end-anchor.start)};
   if (keyOf(anchor.quote) !== row.word) record.surface = anchor.quote;
   if (row.dictionaryKey) record.dictionaryKey = row.dictionaryKey;
@@ -92,7 +96,7 @@ export function previewRecord(row,book) {
 }
 
 export async function scanPreview({book,range,read,root,saved,active,progress,examples,onlySaved = false}) {
-  const words = new Map();
+  const words = new Map(), margins = new Map(), edgeExamples = new Map();
   const phrases = [...saved.keys()].filter(key => key.includes(' ')).map(word => ({word}));
   const findPhrases = phrases.length ? wordMatcher(phrases) : null;
   const {start,end} = range;
@@ -105,11 +109,28 @@ export async function scanPreview({book,range,read,root,saved,active,progress,ex
     if (!active()) return;
     const lo = page === start.page ? start.at : 0, hi = page === end.page ? end.at : text.length;
     if (!text.trim()) empty++;
+    const edges=[];
+    if(!onlySaved) {
+      const lines=[...text.matchAll(/[^\n\r]+/g)].filter(x=>x[0].trim());
+      for(const line of new Set([lines[0],lines.at(-1)])){
+        if(!line||lines.length<2||line[0].length>110)continue;
+        const key=keyOf(line[0]).replace(/\d+/g,'#');
+        if(!margins.has(key))margins.set(key,new Set());
+        margins.get(key).add(page);
+        edges.push({start:line.index,end:line.index+line[0].length,key});
+      }
+    }
     function add(word,at,until,phrase = false) {
       if (onlySaved && !saved.has(word)) return;
       const quote = tidyText(text.slice(at,until));
+      const edge = edges.find(x=>at>=x.start && until<=x.end)?.key;
       let row = words.get(word);
-      if (!row || (examples && saved.has(word))) {
+      // A first/last line is only a margin once it repeats on a later page.
+      // Keep one candidate per possible edge until we reach ordinary text.
+      const candidates = row?.candidates;
+      const alternative = candidates && !candidates.has(null) &&
+        (!edge || (!candidates.has(edge) && margins.get(edge).size === 1));
+      if (!row || alternative || (examples && saved.has(word))) {
         while (chapter + 1 < book.chapters.length) {
           const next = book.chapters[chapter+1];
           if (next.page > page || next.page === page && next.at > at) break;
@@ -117,16 +138,28 @@ export async function scanPreview({book,range,read,root,saved,active,progress,ex
         }
         const title = book.chapters[chapter].title;
         const collect = examples && saved.has(word) && examples.wants(word,book.id,title);
-        if (!row || collect) {
+        if (!row || collect || alternative) {
           const offset = Math.max(0,at-320);
-          const current = {word,count:0,forms:new Set(),phrase,page,chapter:title,
+          const source = {page,chapter:title,
             anchor:{start:at,end:until,quote},context:{offset,text:text.slice(offset,until+320)}};
-          if (collect) examples.add(previewRecord(current,book));
-          if (!row) { row = current; words.set(word,row); }
+          if (collect) {
+            const example = examples.add(previewRecord({word,...source},book));
+            if (edge && example) edgeExamples.set(example,edge);
+          }
+          if (!row) {
+            row = {word,count:0,forms:new Set(),phrase,...source};
+            if (edge) row.candidates = new Map([[edge,source]]);
+            words.set(word,row);
+          } else if (alternative) candidates.set(edge || null,source);
         }
       }
       row.count++;
       row.forms.add(keyOf(quote));
+      if(!onlySaved) {
+        if(!/^[A-Z][a-z]/.test(quote)) row.hasCommon=true;
+        else if(!/(?:^|[.?!]\s*|\n\s*)$/.test(text.slice(Math.max(0,at-32),at))) row.capital=true;
+        if(edge) (row.edges??=[]).push(edge);
+      }
     }
     // Merge the two streams in reading order so section names reflect the
     // actual first occurrence, including phrases on pages with two headings.
@@ -144,6 +177,21 @@ export async function scanPreview({book,range,read,root,saved,active,progress,ex
     }
     phrasesThrough(hi);
     if (page % 8 === 0) await new Promise(resolve => setTimeout(resolve,0));
+  }
+  const repeated = key => margins.get(key).size >= 2;
+  for (const [example,key] of edgeExamples) if (repeated(key)) example.margin = true;
+  if(!onlySaved)for(const row of words.values()) {
+    row.nameCandidate=!!row.capital&&!row.hasCommon;
+    row.marginHits=row.edges?.filter(repeated).length||0;
+    if (row.candidates) {
+      for (const [key,source] of row.candidates) {
+        if (key && repeated(key)) continue;
+        if (source.anchor !== row.anchor) row.bodySource = source;
+        break;
+      }
+      delete row.candidates;
+    }
+    delete row.edges;
   }
   return {rows:[...words.values()],empty};
 }

@@ -413,8 +413,172 @@ async function search(app) {
   console.log('PASS: 5,001 records, scroll jumps, mask, peek, sort, normalized filters, narrow table, sidebar, full CSV');
 }
 
+async function seededReader(app,rows) {
+  const page = await open(app,'/api/status');
+  await page.evaluate(async list => {
+    const {records} = await import('/storage.mjs');
+    for (const row of list) await records.save({sentence:'',filename:'',page:'',...row});
+  },rows);
+  await page.goto('/');
+  await page.waitForSelector('.pdf-page .textLayer span');
+  return page;
+}
+
+async function retryRename(app) {
+  const r = await seededReader(app,[{word:'forest',surface:'forests',definition:'森林',sentence:'We protect the forests.'}]);
+  const v = await open(app,'/vocab.html');
+  await v.click('#open-review');
+  await v.check('[name=review-mode][value=cloze]');
+  await v.click('#begin-review');
+  await v.fill('#review-input','mistake');
+  await v.click('#reveal-answer');
+  await v.locator('#rates button').first().click();
+  await v.waitForSelector('#retry-missed');
+  await r.click('.modify');
+  await r.waitForSelector('#save:enabled');
+  await r.fill('#word','ocean');
+  await r.fill('#definition','海洋');
+  await r.fill('#sentence','We sailed the ocean.');
+  await r.click('#save:enabled');
+  await v.waitForSelector('#word-rows .term:text-is("ocean")');
+  assert.ok(await v.isHidden('#retry-missed'));
+  assert.deepEqual(await v.evaluate(async ()=>(await import('/storage.mjs')).studyStore.history('ocean')),[]);
+  console.log('PASS: a renamed card cannot receive a retry of the old word');
+}
+
+async function linkedSenses(app) {
+  const r = await seededReader(app,[
+    {word:'spring',definition:'泉水',sentence:'A fresh spring.'},
+    {word:'spring',definition:'春天',sentence:'It is spring.',examples:[
+      {filename:'A.pdf',page:1,sentence:'Spring is here.'}
+    ]}
+  ]);
+  const v = await open(app,'/vocab.html');
+  await v.click('#word-rows tr[data-id="2"] .term');
+  const linked = v.locator('#detail-senses .sense-entry button');
+  await linked.waitFor();
+  const oldUrl = await v.locator('#detail-senses .source-link').evaluate(a=>a.href);
+  await v.click('#edit-example');
+  await v.fill('#example-text','My unsaved spring draft.');
+  await r.locator('#entries .remove').last().click();
+  await r.click('#confirm-action');
+  await v.waitForSelector('#word-rows tr[data-id="1"]',{state:'detached'});
+  assert.equal(await linked.count(),0);
+  assert.equal(await v.locator('#example-options option[value="A fresh spring."]').count(),0);
+  assert.equal(await v.inputValue('#example-text'),'My unsaved spring draft.');
+  await v.close();
+  await r.click('.modify');
+  await r.click('#prior-senses summary');
+  await r.getByRole('button',{name:'移除此例句'}).click();
+  await r.click('#save:enabled');
+  await r.waitForSelector('#card',{state:'hidden'});
+  assert.equal((await records(r))[0].examples.length,0);
+  const fallback = await open(app,oldUrl);
+  await fallback.waitForSelector('.pdf-page[data-rendered=true] .textLayer span');
+  assert.match(await fallback.textContent('#toast'),/例句已变动/);
+  assert.equal((await records(fallback)).length,1);
+  console.log('PASS: peer removal updates senses and example choices, keeps drafts and handles obsolete links');
+}
+
+async function loadPdf(p,name,buffer) {
+  await p.setInputFiles('#pdf-input',{name,buffer,mimeType:'application/pdf'});
+  await p.waitForFunction(n=>document.querySelector('#filename').textContent===n &&
+    document.querySelector('.pdf-page[data-rendered=true] .textLayer span') &&
+    document.querySelector('#file-kind').textContent!=='保存中…',name);
+}
+
+async function margins(app) {
+  const p = await open(app);
+  await loadPdf(p,'Margins.pdf',fixture(2,false,
+    ['Forest Journal 1','The story starts here.','Page 1'],
+    ['Forest Journal 2','We hiked through the forest.','Page 2']));
+  await p.click('#open-preview');
+  await p.waitForSelector('#preview-body');
+  await p.fill('#preview-to','2');
+  await p.click('#preview-pages button');
+  await p.waitForSelector('#preview-body');
+  await p.fill('#preview-query','forest');
+  const row = p.locator('.preview-row').filter({has:p.locator('strong:text-is("forest")')});
+  await row.locator('.preview-gloss').click();
+  await row.locator('textarea').fill('自定义森林');
+  await row.locator('input').check();
+  await p.check('#preview-margins');
+  assert.match(await row.innerText(),/1 次 · 第 2 页/);
+  assert.equal(await row.locator('p').innerText(),'We hiked through the forest.');
+  await p.uncheck('#preview-margins');
+  assert.equal(await row.locator('p').innerText(),'Forest Journal 1');
+  await p.check('#preview-margins');
+  await p.click('#preview-add');
+  await p.waitForSelector('.preview-saved-row strong:text-is("forest")');
+  const [card] = await records(p);
+  assert.deepEqual([card.page,card.sentence,card.anchor.quote,card.definition],
+    [2,'We hiked through the forest.','forest','自定义森林']);
+  console.log('PASS: toggling margin filtering preserves edits and saves the first body occurrence');
+}
+
+async function appendedReading(app) {
+  const p = await seededReader(app,[{word:'forest',definition:'森林',tags:['旧标签'],
+    sentence:'A forest in winter.',review:{rating:2,count:2,days:5,due:12345678}}]);
+  const [original] = await records(p);
+  await loadPdf(p,'Other.pdf',fixture(2,false,['We explored a forest yesterday.']));
+  const b = await p.locator('.pdf-page').first().boundingBox(), scale = b.width/576;
+  await p.mouse.dblclick(b.x+(45+9.6*17)*scale,b.y+73*scale);
+  await p.selectOption('#prior-senses select','1');
+  await p.click('#save:enabled');
+  await p.waitForSelector('#card',{state:'hidden'});
+  const [{examples,...unchanged}] = await records(p);
+  assert.deepEqual(unchanged,original);
+  assert.equal(examples[0].anchor.quote,'forest');
+  await p.click('#open-known');
+  await p.click('[data-view="chapters"]');
+  const chapter = p.locator('#known-sources details:has-text("Other.pdf") .known-chapter');
+  await chapter.filter({hasText:'3 个熟词'}).waitFor();
+  await p.click('#recount-known');
+  await p.waitForSelector('#recount-known:enabled');
+  assert.match(await chapter.innerText(),/统计至第 1 页「forest」 · 3 个熟词/);
+  console.log('PASS: appended sources participate in chapter scans without rewriting the original card');
+}
+
+async function reselectHistory(app) {
+  const p = await open(app), first = fixture(5), second = fixture(6);
+  await p.uncheck('#keep-copy');
+  await loadPdf(p,'First.pdf',first);
+  await p.waitForSelector('#file-kind:text-is("仅记位置")');
+  await p.selectOption('#zoom',{label:'150%'});
+  await p.click('#next');
+  await p.waitForFunction(()=>document.querySelector('#page').value==='2');
+  await p.check('#keep-copy');
+  await loadPdf(p,'Second.pdf',second);
+  await p.click('#jump-back');
+  await p.waitForSelector('#reconnect[open]');
+  await p.keyboard.press('Escape');
+  assert.equal(await p.innerText('#filename'),'Second.pdf');
+  assert.ok(await p.isDisabled('#jump-forward'));
+  await p.click('#jump-back');
+  async function select(buffer) {
+    const chooser = p.waitForEvent('filechooser');
+    await p.click('#locate');
+    await (await chooser).setFiles({name:'First.pdf',mimeType:'application/pdf',buffer});
+  }
+  await select(second);
+  await p.waitForSelector('#resume-help:has-text("文件内容与收藏时不同")');
+  assert.equal(await p.innerText('#filename'),'Second.pdf');
+  await select(first);
+  await p.waitForFunction(()=>document.querySelector('#filename').textContent==='First.pdf' &&
+    document.querySelector('#page').value==='2' && document.querySelector('#file-kind').textContent==='浏览器副本');
+  assert.equal(await p.inputValue('#zoom'),'150%');
+  await p.click('#jump-forward:enabled');
+  await p.waitForSelector('#filename:text-is("Second.pdf")');
+  await p.click('#jump-back:enabled');
+  await p.waitForSelector('#filename:text-is("First.pdf")');
+  await p.click('#jump-back:enabled');
+  await p.waitForFunction(()=>document.querySelector('#page').value==='1');
+  assert.equal(await p.innerText('#filename'),'First.pdf');
+  console.log('PASS: cancel, mismatched file and valid reselection preserve zoom and both navigation stacks');
+}
+
 module.exports = async function regressions({browser,origin}) {
-  for (const run of [edits,reading,search]) {
+  for (const run of [edits,reading,search,retryRename,linkedSenses,margins,appendedReading,reselectHistory]) {
     const app = await browser.newContext({locale:'zh-CN',viewport:desktop,baseURL:origin,serviceWorkers:'block'});
     app.setDefaultTimeout(10000);
     const errors = [];

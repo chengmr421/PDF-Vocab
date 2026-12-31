@@ -26,10 +26,10 @@ function tokens(text) {
 // A prefix tree avoids a separate scan of each page for each saved word.
 // Prefer the longest phrase, then a literal spelling, then the weaker state
 // when two saved senses of a word have different review histories.
-export function wordMatcher(records, forms = {}, showMastered = true) {
+export function wordMatcher(records, forms = {}, showMastered = true,includeWord = false) {
   const root = new Map();
   const rank = {difficult:3, learning:2, mastered:1};
-  function insert(text, state, exact) {
+  function insert(text, state, exact, word) {
     if (!text || !/[\p{L}\p{N}]/u.test(text)) return;
     const priority = rank[state] + (exact ? 3 : 0);
     let children = root, node;
@@ -42,19 +42,20 @@ export function wordMatcher(records, forms = {}, showMastered = true) {
     if (node && !(node.priority >= priority)) {
       node.state = state;
       node.priority = priority;
+      node.word = word;
     }
   }
   for (const item of records) {
     const state = studyState(item);
     if (!showMastered && state === 'mastered') continue;
     const key = keyOf(item.word);
-    insert(key,state,true);
-    insert(item.surface,state,true);
+    insert(key,state,true,key);
+    insert(item.surface,state,true,key);
     if (key.length < 2 || !Object.hasOwn(forms,key)) continue;
     for (const form of forms[key]) {
       // Avoid absorbing unrelated modifiers or a bare contraction fragment.
       if (form.startsWith("'") || form.includes(' ') !== key.includes(' ')) continue;
-      insert(form,state,false);
+      insert(form,state,false,key);
     }
   }
   return text => {
@@ -67,11 +68,13 @@ export function wordMatcher(records, forms = {}, showMastered = true) {
         if (j !== i && token.gap === 'block') break;
         const node = children.get((j === i ? '' : token.gap) + token.key);
         if (!node) break;
-        if (node.state) best = {state:node.state, last:j};
+        if (node.state) best = {state:node.state, last:j, word:node.word};
         children = node.children;
       }
       if (!best) continue;
-      matches.push({start:parts[i].start, end:parts[best.last].end, state:best.state});
+      const found={start:parts[i].start,end:parts[best.last].end,state:best.state};
+      if(includeWord) found.word=best.word;
+      matches.push(found);
       i = best.last;
     }
     return matches;

@@ -1,4 +1,5 @@
-import {fingerprint,shelf} from './reading-store.mjs';
+import {sentenceAt,tidyText} from './core.mjs';
+import {fingerprint,shelf,prefs as readingPrefs} from './reading-store.mjs';
 import {sampleName,pdfTask,readChapters} from './pdf-document.mjs';
 import {wordForms} from './word-matches.mjs';
 import {wordRoots,groupSources,library,readingEvidence} from './known-words.mjs';
@@ -66,6 +67,40 @@ async function openSource(id,reader,check) {
   }
 }
 
+// Recover a sentence only on demand from a verified local book. The query
+// store contains offsets and counts, never a copy of surrounding PDF text.
+export async function recoverLookups(rows,reader,state) {
+  const byBook=new Map(),saved=new Map();
+  for(const row of rows) {
+    const pos=row.places.find(p=>p.book&&p.start>=0&&state.documents.has(p.book));
+    if(!pos)continue;
+    if(!byBook.has(pos.book))byBook.set(pos.book,[]);
+    byBook.get(pos.book).push([row,pos]);
+  }
+  for(const [id,group] of byBook) {
+    let task;
+    const filename=state.documents.get(id).filename;
+    for(const [row,p] of group)saved.set(row,{bookId:id,filename,page:p.page,preview:true});
+    try{
+      const source=await openSource(id,reader,()=>{});
+      task=source.task;
+      const read=pages(source.doc,()=>{});
+      for(const [row,p] of group) {
+        const {text}=await read(p.page);
+        const start=p.start;
+        const end=p.end??(start+(/^[a-zA-Z'-]+/.exec(text.slice(start))?.[0].length||0));
+        if(end<=start||end>text.length)continue;
+        const quote=tidyText(text.slice(start,end));
+        if(!quote||(!p.end&&termKey(quote,state.root)!==termKey(p.term,state.root)))continue;
+        const chapter=state.books.find(b=>b.id===id)?.chapters.findLast(c=>c.page<p.page||c.page===p.page&&c.at<=start)?.title;
+        saved.set(row,{...saved.get(row),chapter,anchor:{start,end,quote},surface:quote,sentence:sentenceAt(text,start,end)});
+      }
+    }catch{ /* A missing or locked original can still be linked by page. */ }
+    finally{if(task)await task.destroy();}
+  }
+  return saved;
+}
+
 async function signature(items,rules,hasForms,splits) {
   // Reviews, definitions, renames and presentation labels do not change the
   // reading boundary. Never persist a second copy of a sentence or selection.
@@ -130,6 +165,12 @@ export async function clearHistory(matchesBook) {
   if (matchesBook) {
     const {root} = await dictionaryIndex();
     const counts = await studyStore.clearLookups(matchesBook);
+    try{
+      const prefix='pdf-vocab:reading:skipped:';
+      for(const key of Object.keys(localStorage)){
+        if(key.startsWith(prefix)&&matchesBook(key.slice(prefix.length)))readingPrefs.set('skipped:'+key.slice(prefix.length),null);
+      }
+    }catch{ /* Local storage may be disabled. */ }
     for (const [term,n] of counts) {
       const key = termKey(term,root);
       removed.set(key,(removed.get(key) || 0) + n);
@@ -187,8 +228,9 @@ export async function cachedReading(term,items,lookups) {
 
 // Read on explicit request only, one local PDF at a time. The caller retains
 // short examples for this round. Do not extend any reading boundaries.
-export async function visitDocuments(active,progress,visit) {
+export async function visitDocuments(active,progress,visit,reader) {
   const [docs,prefs] = await Promise.all([shelf.list(),settings()]);
+  if(reader?.current.id&&!docs.some(x=>x.id===reader.current.id))docs.unshift(reader.current);
   const check = () => { if (!active()) throw Error('已停止'); };
   const skipped = [];
   for (const [i,meta] of docs.entries()) {
@@ -198,9 +240,13 @@ export async function visitDocuments(active,progress,visit) {
       const report = (n,total) => progress((i+1)+' / '+docs.length+' · '+meta.filename+
         (n ? ' · '+n+' / '+total+' 页' : ''));
       report();
-      const source = await openSource(meta.id,{current:{}},check);
+      const source = await openSource(meta.id,reader||{current:{}},check);
       task = source.task;
       const doc = source.doc, read = pages(doc,check);
+      if(reader) {
+        await visit({id:meta.id,filename:meta.filename,total:doc.numPages},async n=>(await read(n)).text,report);
+        continue;
+      }
       const outline = await readChapters(doc,active);
       const chapters = await boundaries(doc,outline,read,check,prefs.divisions.get(meta.id) || []);
       const book = {id:meta.id,filename:meta.filename,total:doc.numPages,chapters};
@@ -293,7 +339,7 @@ export function createKnownIndex(reader,render,status) {
         return {};
       });
       changes?.postMessage('change');
-      if (state && entries.some(([[kind]]) => kind === 'check')) {
+      if (state && entries.every(([[kind]]) => ['word','check'].includes(kind))) {
         for (const [[kind,id],value] of entries) {
           const map = kind === 'check' ? state.checks : state.choices;
           if (value) map.set(id,value);

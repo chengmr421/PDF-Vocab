@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="./style.css">
   <link rel="stylesheet" href="./vocab.css">
   <link rel="stylesheet" href="./review.css">
+  <link rel="stylesheet" href="./extensions.css">
   <script type="module" src="./vocab.mjs"></script>
 </head>
 <body>
@@ -22,6 +23,7 @@
   <main>
     <div class="list-title">
       <h1>全部生词<span id="total" aria-live="polite">0 条</span></h1>
+      <button id="manage" class="secondary" title="批量编辑、标签与回收站">批量管理</button>
       <button id="leech-filter" aria-pressed="false" title="只显示多次在正式复习中遗忘的词">顽固生词本 <span id="leech-count">0</span></button>
       <button id="toggle-definitions" class="secondary" aria-controls="word-rows">
         <svg aria-hidden="true"><use href="./assets/icons.svg#eye-off"/></svg><span>隐藏中文释义</span>
@@ -32,7 +34,7 @@
       <div class="filters">
         <label class="search">
           <svg aria-hidden="true"><use href="./assets/icons.svg#search"/></svg>
-          <input type="search" id="find-word" aria-label="搜索生词" placeholder="搜索单词、短语或释义" spellcheck="false" autocomplete="off">
+          <input type="search" id="find-word" aria-label="搜索生词" placeholder="搜索单词、释义或标签" spellcheck="false" autocomplete="off">
         </label>
         <div class="source-filters" hidden>
           <select id="book-filter" aria-label="按书籍筛选" autocomplete="off"></select>
@@ -166,6 +168,7 @@
         <button class="primary" id="reveal-answer">显示答案</button>
         <section id="review-answer" tabindex="-1" aria-label="参考答案" aria-live="polite" hidden>
           <p id="review-verdict"></p>
+          <div id="spelling-diff"></div>
           <h3 id="answer-word" dir="auto"></h3>
           <div id="answer-sounds" class="phonetics"></div>
           <p id="answer-meaning" dir="auto"></p>
@@ -183,6 +186,7 @@
         <h3 id="result-title"></h3>
         <p id="result-summary"></p>
         <div class="grade-grid" id="result-grades"></div>
+        <button id="retry-missed" class="secondary" hidden></button>
         <p id="leech-notice" hidden></p>
         <div class="result-actions">
           <button class="secondary" id="end-review">返回生词本</button>
@@ -214,6 +218,7 @@
         </details>
       </section>
       <div id="detail-original"></div>
+      <div id="detail-senses" class="sense-box"></div>
       <div class="study-actions">
         <button class="text-btn" id="edit-example" aria-controls="example-form" aria-expanded="false">更换例句</button>
         <button class="text-btn" id="practice-one">专项练习</button>

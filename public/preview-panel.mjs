@@ -1,8 +1,9 @@
+import {prefs} from './reading-store.mjs';
 import {keyOf} from './core.mjs';
 import {grammarGloss,lookup,records} from './storage.mjs';
 import {dictionarySenses,formatSenses} from './open-dictionary.mjs';
 import {phonetics} from './phonetics.mjs';
-import {previewRanges,previewRecord,savedWords,scanPreview,splitPreview} from './preview.mjs';
+import {previewRanges,previewRecord,previewSource,savedWords,scanPreview,splitPreview} from './preview.mjs';
 import {familyIndex,relatedBasis} from './families.mjs';
 import {familyLink} from './family-ui.mjs';
 import {examplePool} from './learning.mjs';
@@ -51,6 +52,26 @@ export function createPreview({reader,known,items,updated,closeDrawer}) {
   const dialog = $('preview'), chapter = $('preview-chapter'), pages = $('preview-pages');
   const from = $('preview-from'), to = $('preview-to'), search = $('preview-query'), order = $('preview-order');
   const foundation = $('preview-foundation');
+  const names=$('preview-names'),margins=$('preview-margins'),ignore=$('ignore-selected'),restore=$('restore-ignored');
+  for(const choice of [names,margins]) {
+    choice.checked=prefs.get(choice.id)===true;
+    choice.onchange=()=>{prefs.set(choice.id,choice.checked);draw(true);};
+  }
+  function exclude(words) {
+    const s=session;
+    if(!s||s.saving)return;
+    if(!prefs.set('skipped:'+s.id,[...words]))return status('未能保存本书忽略记录。',true);
+    s.ignored=words;
+    s.notice='';
+    draw(true);
+  }
+  ignore.onclick=()=>exclude(new Set([...session.ignored,...[...session.selected].map(r=>r.word)]));
+  restore.onclick=()=>{
+    const s=session;
+    if(!s||!s.ignored.size)return;
+    const selected=window.prompt('编辑本书忽略列表。删去需要恢复的词，清空可全部恢复。',[...s.ignored].join(', '));
+    if(selected!=null)exclude(new Set(selected.toLowerCase().split(/[,，、\s]+/).filter(Boolean)));
+  };
   const all = $('preview-all'), list = $('preview-list'), savedList = $('preview-saved');
   let state, session, error = '';
   const live = s => s === session && dialog.open && s.doc === reader.document && s.id === reader.current.id;
@@ -64,6 +85,7 @@ export function createPreview({reader,known,items,updated,closeDrawer}) {
     if (!id || !total || reader.loading) return;
     closeDrawer();
     session = {id,filename,doc:reader.document,path,n,page,offset:reader.position()?.offset || 0,recommendation};
+    session.ignored=new Set(prefs.get('skipped:'+id)||[]);
     from.max = to.max = total;
     from.value = to.value = page;
     $('preview-filename').textContent = filename;
@@ -214,6 +236,10 @@ export function createPreview({reader,known,items,updated,closeDrawer}) {
   function actions() {
     const s = session;
     const count = s?.data ? s.selected.size : 0;
+    ignore.disabled=!count||s.saving;
+    restore.disabled=!s?.ignored.size||!!s?.saving;
+    restore.textContent='本书忽略列表 · '+(s?.ignored.size||0);
+    names.disabled=margins.disabled=!s?.data||!!s.saving;
     const selected = s?.data ? s.visible.filter(r => s.selected.has(r)).length : 0;
     $('preview-clear').textContent = '已选 ' + count + ' 词' + (count ? ' · 清空' : '');
     $('preview-clear').disabled = $('preview-known').disabled = $('preview-add').disabled = !count || !!s?.saving;
@@ -237,11 +263,13 @@ export function createPreview({reader,known,items,updated,closeDrawer}) {
     link.href += '?tree';
     meta.append(link);
   }
+  const locationFor = row => previewSource(row,margins.checked);
+  const recordFor = (row,book) => previewRecord(row,book,margins.checked);
   function info(row) {
     const meta = element('div','preview-info');
     const word = element('strong',null,row.word);
     word.lang = 'en';
-    const source = element('small',null,row.count + ' 次 · 第 ' + row.page + ' 页');
+    const source = element('small',null,(row.visibleCount??row.count) + ' 次 · 第 ' + locationFor(row).page + ' 页');
     source.title = '原文词形 · ' + [...row.forms].join('、');
     meta.append(word,source);
     return meta;
@@ -281,7 +309,7 @@ export function createPreview({reader,known,items,updated,closeDrawer}) {
       gloss.setAttribute('aria-expanded',String(!detail.hidden));
       if (!detail.hidden && document.activeElement !== field) {
         field.value = row.definition;
-        sentence.textContent = previewRecord(row,s.book).sentence;
+        sentence.textContent = recordFor(row,s.book).sentence;
       }
     }
     const tools = element('div','preview-quick');
@@ -316,7 +344,10 @@ export function createPreview({reader,known,items,updated,closeDrawer}) {
     const s = session;
     if (!s?.data || !live(s)) return;
     const groups = splitPreview(s.data.rows,savedWords(items(),state.root),state.library);
-    const available = new Set(groups.fresh.filter(r => !s.hidden.has(r.word)));
+    const available = new Set(groups.fresh.filter(r => {
+      r.visibleCount=r.count-(margins.checked?r.marginHits:0);
+      return r.visibleCount>0&&!s.hidden.has(r.word)&&!s.ignored.has(r.word)&&!(names.checked&&r.nameCandidate);
+    }));
     for (const row of s.selected) if (!available.has(row)) s.selected.delete(row);
     const q = keyOf(search.value);
     const matches = r => !q || r.word.includes(q) || [...r.forms].some(f => f.includes(q));
@@ -325,8 +356,15 @@ export function createPreview({reader,known,items,updated,closeDrawer}) {
     $('foundation-count').textContent = related.length;
     foundation.disabled = !related.length && !foundation.checked;
     const fresh = s.filtered = foundation.checked ? related : matchesSearch;
-    const review = groups.review.filter(matches);
-    if (order.value === 'freq') fresh.sort((a,b) => b.count-a.count);
+    const review = groups.review.filter(row => {
+      row.visibleCount = row.count - (margins.checked ? row.marginHits : 0);
+      return row.visibleCount > 0 && matches(row);
+    });
+    if (margins.checked && order.value !== 'az') fresh.sort((a,b) => {
+      const first = locationFor(a), second = locationFor(b);
+      return first.page-second.page || first.anchor.start-second.anchor.start;
+    });
+    if (order.value === 'freq') fresh.sort((a,b) => b.visibleCount-a.visibleCount);
     if (order.value === 'az') fresh.sort((a,b) => a.word.localeCompare(b.word,'en'));
     $('preview-count').textContent = fresh.length;
     $('preview-saved-count').textContent = review.length;
@@ -334,9 +372,13 @@ export function createPreview({reader,known,items,updated,closeDrawer}) {
     practice.disabled = !review.length;
     practice.onclick = () => {
       const words = new Set(review.map(row => row.word));
-      // Include new saves made after the initial scan as well.
-      for (const row of review) s.examples.add(previewRecord(row,s.book));
-      const examples = s.examples.rows.filter(row => words.has(row.word));
+      // Include later saves without changing the unfiltered examples on toggle.
+      const pool = examplePool();
+      for (const row of s.examples.rows) {
+        if (words.has(row.word) && !(margins.checked && row.margin)) pool.add(row);
+      }
+      for (const row of review) pool.add(recordFor(row,s.book));
+      const examples = pool.rows;
       const tab = window.open('./vocab.html#chapter-review','_blank');
       if (!tab) return status('请允许打开复习标签页后重试。',true);
       // Keep article text out of URLs and persistent storage. Reply only to
@@ -362,14 +404,14 @@ export function createPreview({reader,known,items,updated,closeDrawer}) {
       s.paint = new Map();
       list.replaceChildren(...visible.map((row,i) => newRow(s,row,i)));
       if (!fresh.length) list.append(element('p','preview-empty',foundation.checked ? '暂无符合筛选的同族新词，可取消「已有词汇基础」。' : q ? '没有匹配的新词' :
-        !s.data.rows.length ? '未提取到英文单词。扫描件需要先做 OCR。' : '这个范围内的单词都已掌握或收藏。'));
+        groups.fresh.length ? '未显示新词，可调整上方过滤条件。' : !s.data.rows.length ? '未提取到英文单词。扫描件需要先做 OCR。' : '这个范围内的单词都已掌握或收藏。'));
       fill(s,visible,() => live(s) && s.visible === visible);
     }
     savedList.replaceChildren(...saved.map(savedRow));
     if (!review.length) savedList.append(element('p','preview-empty',q ? '没有匹配的生词' : '本次预习范围内没有已收藏的生词。'));
     if (reset) list.scrollTop = savedList.scrollTop = 0;
     if (!unchanged || !$('preview-status').classList.contains('error')) {
-      status([s.notice,'已过滤 ' + groups.known + ' 个熟词',s.data.empty ? s.data.empty + ' 页无文字' : '',
+      status([s.notice,available.size<groups.fresh.length?'按设置隐藏 '+(groups.fresh.length-available.size)+' 词':'','已过滤 ' + groups.known + ' 个熟词',s.data.empty ? s.data.empty + ' 页无文字' : '',
         '点击释义可查看原句或修改释义'].filter(Boolean).join(' · '));
     }
     actions();
@@ -405,7 +447,7 @@ export function createPreview({reader,known,items,updated,closeDrawer}) {
         for (const word of words) s.hidden.add(word);
         s.notice = '已标记 ' + words.length + ' 个熟词';
       } else {
-        const entries = rows.map(row => ({...previewRecord(row,s.book),definition:row.definition.trim()}));
+        const entries = rows.map(row => ({...recordFor(row,s.book),definition:row.definition.trim()}));
         const added = await records.addPreview(entries,latest => new Set(savedWords(latest,state.root).keys()));
         await updated();
         s.notice = '已加入生词本 ' + added.length + ' 词' + (added.length < rows.length ? '，已跳过重复词' : '');

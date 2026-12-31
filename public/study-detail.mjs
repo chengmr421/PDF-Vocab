@@ -34,7 +34,7 @@ function displayHistory(entries,item) {
     };
     list.append(line('时间','题型','评分','用时','下次间隔'));
     for (const e of rows) {
-      const mode = (e.cross ? '跨书 · ' : '') + modes[e.mode] + (e.hinted ? ' · 提示' : '');
+      const mode = (e.cross ? '跨书 · ' : '') + (modes[e.mode] || '历史练习') + (e.hinted ? ' · 提示' : '');
       const duration = Math.max(.1,e.answerMs/1000).toFixed(1) + ' 秒';
       const row = line(dateFormat.format(e.at),mode,ratings[e.rating],duration,e.practice ? '加练' : intervalLabel(e.days));
       if (e.due) row.title = '下次复习 ' + dateFormat.format(e.due);
@@ -98,7 +98,7 @@ export function createStudyDetail({practice,changed}) {
   const edit = $('edit-example'), form = $('example-form'), input = $('example-text');
   const options = $('example-options'), error = $('example-error');
   const credits = new Map();
-  let current, generation = 0;
+  let current, generation = 0, related, dictionary;
   function editor(open) {
     form.hidden = !open;
     edit.setAttribute('aria-expanded',String(open));
@@ -157,7 +157,7 @@ export function createStudyDetail({practice,changed}) {
   };
   function clear() {
     generation++;
-    current = null;
+    current = related = dictionary = null;
     editor(false);
     input.value = '';
     credits.clear();
@@ -168,20 +168,32 @@ export function createStudyDetail({practice,changed}) {
       $(id).replaceChildren();
     }
   }
-  function show(item,items,settings) {
+  function show(item,items,settings,group) {
     current = item;
     const token = generation, active = () => token === generation;
     showMemory(item,settings);
     $('active-example').hidden = !item.studySentence;
     $('active-example').textContent = item.studySentence
       ? [item.studyCredit || '复习例句',item.studySentence].join(' · ') : '';
-    if (item.studyCredit) credits.set(item.studySentence,item.studyCredit);
     $('reading-stats').textContent = '正在读取阅读统计…';
     reading(item,items,active);
     studyStore.history(item.word).then(entries => {
       if (active()) displayHistory(entries,item);
     }).catch(() => { if (active()) $('history-note').textContent = '暂时无法读取历史。'; });
+    updateRelated(group);
+    return result => {
+      if (!active()) return;
+      dictionary = result;
+      updateRelated(related);
+    };
+  }
+  function updateRelated(group) {
+    related = group;
+    const item = current, selected = options.value;
+    credits.clear();
+    if (item.studyCredit) credits.set(item.studySentence,item.studyCredit);
     const seen = new Set([item.sentence,item.studySentence]);
+    options.replaceChildren();
     options.add(new Option('自行输入或选择例句',''));
     function add(text,source,credit) {
       if (!text || seen.has(text) || text.length > 2000 || seen.size >= 32) return;
@@ -189,14 +201,15 @@ export function createStudyDetail({practice,changed}) {
       if (credit) credits.set(text,credit);
       options.add(new Option(source + ' · ' + text,text));
     }
-    for (const row of items) if (keyOf(row.word) === keyOf(item.word)) add(row.sentence,'收藏');
-    return result => {
-      if (!active()) return;
-      for (const entry of result.entries || []) for (const group of entry.pos_groups) {
-        for (const sense of group.meanings) for (const example of sense.examples) add(example.text,'词典','Open Dictionary');
-      }
-      for (const [text,,credit] of result.detail?.examples || []) add(text,'词典',credit);
-    };
+    for (const row of group) {
+      add(row.sentence,'收藏');
+      for(const e of row.examples||[])add(e.sentence,'追加例句');
+    }
+    for (const entry of dictionary?.entries || []) for (const pos of entry.pos_groups) {
+      for (const sense of pos.meanings) for (const example of sense.examples) add(example.text,'词典','Open Dictionary');
+    }
+    for (const [text,,credit] of dictionary?.detail?.examples || []) add(text,'词典',credit);
+    if (selected && seen.has(selected)) options.value = selected;
   }
-  return {show,clear};
+  return {show,clear,updateRelated};
 }

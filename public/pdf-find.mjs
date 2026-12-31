@@ -1,5 +1,6 @@
 import {tidyText} from './core.mjs';
-import {findMatches,sourceMatch,textRanges} from './pdf-text.mjs';
+import {searchTerms,matchesFor} from './book-search.mjs';
+import {sourceMatch,textRanges} from './pdf-text.mjs';
 
 const $ = id => document.getElementById(id);
 
@@ -127,6 +128,8 @@ export function createPdfFind({goTo,center,readText,total,toast}) {
   async function scan() {
     timer = null;
     const stamp = generation, query = field.value.trim(), exact = whole.checked;
+    const terms=await searchTerms(query,$('find-forms').checked);
+    if(stamp!==generation)return;
     let lastYield = performance.now();
     for (let n = 1; n <= total() && generation === stamp; ++n) {
       let text = cache.get(n);
@@ -141,7 +144,7 @@ export function createPdfFind({goTo,center,readText,total,toast}) {
       }
       scanned = n;
       if (text !== undefined && !text.trim()) ++empty;
-      const matches = findMatches(text,query,exact);
+      const matches = matchesFor(text,terms,exact);
       if (matches.length) {
         for (const hit of matches) {
           hit.page = n;
@@ -182,7 +185,7 @@ export function createPdfFind({goTo,center,readText,total,toast}) {
   }
   toggle.onclick = () => bar.hidden ? open() : close(true);
   $('find-close').onclick = () => close(true);
-  field.oninput = whole.onchange = search;
+  field.oninput = whole.onchange = $('find-forms').onchange = search;
   prev.onclick = () => select(selected-1);
   next.onclick = () => select(selected+1);
   count.onclick = () => showResults(results.hidden);

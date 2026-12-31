@@ -98,23 +98,33 @@ export function locateWord(text, item, root) {
   return matches.length === 1 ? matches[0] : null;
 }
 
+// The scan needs independent positions for each example, including multiple
+// chapters in one PDF. These string keys exist only in the derived index.
+function* readingSources(items) {
+  for (const item of items) {
+    if (!item.preview) yield item;
+    for (const [i,example] of (item.examples || []).entries()) {
+      if (example.preview || (!example.bookId && !example.filename)) continue;
+      yield {...example,word:item.word,id:item.id + ':example:' + i};
+    }
+  }
+}
+
 export function groupSources(items, documents, bindings) {
   const books = new Map(), unresolved = new Map();
   const names = new Map();
+  const sources = [...readingSources(items)];
   for (const {id,filename} of documents.values()) {
     if (!names.has(filename)) names.set(filename,new Set());
     names.get(filename).add(id);
   }
-  for (const item of items) {
-    if (!item.preview && item.bookId && item.filename) {
+  for (const item of sources) {
+    if (item.bookId && item.filename) {
       if (!names.has(item.filename)) names.set(item.filename,new Set());
       names.get(item.filename).add(item.bookId);
     }
   }
-  for (const item of items) {
-    // Preview entries have real source anchors for jumping and cloze, but
-    // are not evidence that the reader has reached this point in the book.
-    if (item.preview) continue;
+  for (const item of sources) {
     if (!item.bookId && !item.filename) continue;
     const candidates = names.get(item.filename);
     const id = item.bookId || bindings.get(item.filename) || (candidates?.size === 1 && [...candidates][0]);

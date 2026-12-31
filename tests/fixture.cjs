@@ -1,18 +1,23 @@
 // A real two-page PDF. Page 1 has Courier text at known physical coordinates.
-// Page 2 contains only a bitmap. This fixture has no dependency on the reader.
-module.exports = function fixture(count = 2, outline = false, lines) {
+// Page 2 defaults to a bitmap, or can repeat a text header for margin tests.
+module.exports = function fixture(count = 2, outline = false, lines, secondLines) {
   const stream = (value, meta = '') => '<< ' + meta + ' /Length ' + value.length + ' >>\nstream\n' + value + '\nendstream';
+  const courier = rows => 'BT /F1 16 Tf 45 678 Td '+rows.map(line=>'('+line+') Tj').join(' 0 -38 Td ')+' ET';
   const objects = [
     '<< /Type /Catalog /Pages 2 0 R >>',
     '<< /Type /Pages /Count 2 /Kids [3 0 R 4 0 R] >>',
     '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 576 756] /Resources << /Font << /F1 5 0 R >> >> /Contents 6 0 R >>',
     '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 576 756] /Resources << /XObject << /Im 8 0 R >> >> /Contents 7 0 R >>',
     '<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>',
-    stream(lines ? 'BT /F1 16 Tf 45 678 Td '+lines.map(line=>'('+line+') Tj').join(' 0 -38 Td ')+' ET' :
+    stream(lines ? courier(lines) :
       'BT /F1 16 Tf 45 678 Td (The forest is far away.) Tj 0 -38 Td (We walked through a forest at dawn.) Tj 0 -38 Td (Please look up the meaning of this) Tj 0 -22 Td (word before you leave.) Tj 0 -38 Td (Some palebluesky is visible.) Tj 0 -38 Td (His obsession began in July.) Tj 0 -38 Td (We saw bioluminescence at night.) Tj 0 -38 Td (Try adjectives today.) Tj 0 -38 Td (The plan is viable.) Tj 0 -38 Td (We diagnosed his obsessions.) Tj 0 -38 Td (The children picked up leaves.) Tj 0 -38 Td (The teacher excused his absence.) Tj ET'),
     stream('q 360 0 0 240 60 430 cm /Im Do Q'),
     stream('558866fada8899bba6224477fada88448855>', '/Type /XObject /Subtype /Image /Width 3 /Height 2 /BitsPerComponent 8 /ColorSpace /DeviceRGB /Filter /ASCIIHexDecode')
   ];
+  if (secondLines) {
+    objects[3] = objects[2].replace('/Contents 6 0 R','/Contents 7 0 R');
+    objects[6] = stream(courier(secondLines));
+  }
   if (count > 2) {
     const kids = ['3 0 R','4 0 R'];
     for (let n = 3; n <= count; n++) {

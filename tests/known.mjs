@@ -46,6 +46,21 @@ const outline = [[1,100,'One'],[2,100,'Two'],[2,80,'Two › Section'],[3,100,'Th
 const items = [{id:1,page:2,word:'stop'},{id:2,page:1,word:'child'},{id:3,page:1,word:'first'}];
 const opts = {doc,outline,items,rules:new Map(),root,check(){},progress(){}};
 const scanned = await scanBook(opts);
+// Multiple positions on one card must not share a scan-cache key. An active
+// reading example can also be appended to an otherwise preview-only card.
+const multi = {id:23,word:'child',bookId:'x',page:1,examples:[
+  {bookId:'x',page:2,surface:'children',sentence:'middle children stop'},
+  {bookId:'y',page:1},{bookId:'z',page:1,preview:true}
+]};
+const grouped = groupSources([multi],docs,new Map()).books;
+assert.deepEqual([...grouped.keys()],['x','y']);
+assert.equal(new Set(grouped.get('x').map(r=>r.id)).size,2);
+const withExamples = await scanBook({...opts,items:grouped.get('x')});
+assert.deepEqual(withExamples.chapters.map(c=>!!c.until),[true,false,true,false]);
+const without = await scanBook({...opts,items:[{...multi,examples:[]}],previous:withExamples});
+assert.deepEqual(without.chapters.map(c=>!!c.until),[true,false,false,false]);
+assert.equal(groupSources([{...multi,preview:true}],docs,new Map()).books.get('x').length,1);
+assert.equal(multi.examples[0].id,undefined);
 assert.deepEqual(scanned.chapters.map(c=>c.counts),[[['first',1],['develops',1]],[],[['middle',1],['children',1]],[]]);
 const chapterKey = scanned.chapters[2].key;
 const rules = new Map([[chapterKey,{complete:true}]]);

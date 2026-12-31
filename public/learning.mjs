@@ -78,7 +78,9 @@ export function examplePool() {
       const set = groups.get(label), text = keyOf(sentence);
       if (set.has(text) || set.size >= 3) return;
       set.add(text);
-      rows.push({word,bookId,filename,chapter,page,sentence,surface});
+      const row = {word,bookId,filename,chapter,page,sentence,surface};
+      rows.push(row);
+      return row;
     }
   };
 }

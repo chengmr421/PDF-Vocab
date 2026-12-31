@@ -1,3 +1,7 @@
+import {bookSearch} from './book-search.mjs';
+import {historyPanel} from './collections.mjs';
+import {priorSenses} from './senses.mjs';
+import {appendExample,parseTags} from './study-tools.mjs';
 import {records, RecordConflict, custom, lookup, dictionaryHealth,studyStore} from './storage.mjs';
 import {dictionaryRows, keyOf, lookupKey, wordFilter} from './core.mjs';
 import {download, exportWords} from './downloads.mjs';
@@ -23,6 +27,8 @@ const reader = createReader({onSelect: (r, range) => showCard('selection', r, ra
   onChange: closeCard, onRelayout: detachSelection, toast});
 const books = createBooks({reader, ask, toast,onShelfChange:() => known.refresh(),
   onPreview:(path,page) => preview.open(path,page)});
+bookSearch(reader,books);
+reader.navigation(books.follow);
 const known = createKnownPanel({reader,toast,ask,closeDrawer,
   items:() => items,learn:word => showCard('manual',{word}),
   onReady:(state,error) => {
@@ -34,6 +40,8 @@ const known = createKnownPanel({reader,toast,ask,closeDrawer,
 const cardFamily = createCardFamily({known,items:()=>items,updated,toast});
 const preview = createPreview({reader,known,closeDrawer,updated,items:() => items});
 const difficulty = createDifficulty({reader,preview,closeDrawer,items:() => items});
+$('open-lookups').onclick=historyPanel({known,reader,items:()=>items,updated,follow:books.follow,
+  manual:record=>showCard('manual',record)});
 const changes = typeof BroadcastChannel === 'function' ? new BroadcastChannel('pdf-vocab-sync') : null;
 const updateDue = dueCounter((count,load) => {
   $('today-review').hidden = !items.length;
@@ -118,7 +126,7 @@ function entryElement(item) {
   source.onclick = () => { closeDrawer(); books.follow(item); };
   node.querySelector('.reopen').onclick = node.querySelector('.modify').onclick = () => showCard('edit', item);
   node.querySelector('.remove').onclick = () => {
-    ask('删除生词', '确定删除「' + item.word + '」及其释义和原句吗？', '确认删除', async () => {
+    ask('删除生词', '将「' + item.word + '」和学习记录移入回收站？可在全部生词的批量管理中恢复。', '确认删除', async () => {
       try { await records.remove(item.id,item); }
       catch (error) {
         if (!(error instanceof RecordConflict)) throw error;
@@ -126,7 +134,7 @@ function entryElement(item) {
         return toast(error.message + '请核对最新列表。',true);
       }
       await updated();
-      toast('已删除生词');
+      toast('已移入回收站');
     });
   };
   return node;
@@ -286,6 +294,11 @@ function setSaveWord(lemma) {
   $('save').querySelector('span').textContent = lemma ? action + '（' + lemma + '）' : action;
 }
 function resetResults() {
+  $('definition').required=true;
+  $('prior-senses').hidden=true;
+  $('prior-senses').replaceChildren();
+  current.appendTo=null;
+  current.standalone=false;
   cardFamily.setWord();
   known.card();
   cancelTranslation();
@@ -337,6 +350,7 @@ function showCard(kind, record, range) {
   $('form-error').textContent = '';
   resetResults();
   $('word').value = record.word || '';
+  $('word-tags').value=(record.tags||[]).join('，');
   $('definition').value = record.definition || '';
   $('sentence').value = record.sentence || '';
   $('source-fields').hidden = selection;
@@ -447,7 +461,7 @@ async function query(active = false) {
       current.typedLookup = null;
       const fromPdf = current.kind === 'selection' && current.record.word.trim() === term;
       countLookup(current.lemma || term,fromPdf ? current.record : undefined);
-    } else if (current.kind === 'manual') current.typedLookup = current.lemma || term;
+    } else if (current.kind === 'manual'&&(!current.record.fromHistory||current.record.word!==term)) current.typedLookup = current.lemma || term;
     // Never attach a surface form's pronunciation to the saved lemma.
     if (!warning) current.phonetics = current.lemma
       ? phonetics({entries},current.lemma) : phonetics(result,term);
@@ -509,7 +523,11 @@ async function query(active = false) {
     if (id === requestId) {
       compactResult();
       const session = current;
-      cardFamily.setWord(current.lemma || term);
+      const head=current.lemma || term;
+      priorSenses($('prior-senses'),items,session,head,item=>showCard('edit',item),
+        row=>{closeCard();closeDrawer();books.follow(row);});
+      placeCard();
+      cardFamily.setWord(head);
       known.card(current.kind === 'edit' ? '' : current.lemma || term,() => {
         if (session === current) closeCard();
       });
@@ -580,13 +598,17 @@ $('word-form').onsubmit = async event => {
   const {kind, record} = session;
   const editing = kind === 'edit';
   const word = current.lemma || $('word').value.trim(), definition = $('definition').value.trim();
-  if (!word || !definition) { $('form-error').textContent = '请填写单词和释义。'; return; }
+  if (!word || (!definition&&!session.appendTo)) { $('form-error').textContent = '请填写单词和释义。'; return; }
   const filename = kind === 'selection' ? record.filename : $('source-file').value.trim();
   const page = kind === 'selection' ? record.page : Number($('source-page').value) || '';
   const entry = {word, definition, sentence: $('sentence').value.trim(), filename, page};
+  const tags=parseTags($('word-tags').value);
+  if(tags.length)entry.tags=tags;
+  if(session.standalone||editing&&record.standalone)entry.standalone=true;
   const knownSource = !editing && known.source(word);
   if (knownSource && knownSource !== 'exclude') entry.recollected = knownSource;
   if (record.preview) entry.preview = true;
+  if (record.fromHistory&&record.surface&&word===record.word)entry.surface=record.surface;
   if (record.bookId && filename === record.filename) entry.bookId = record.bookId;
   if (filename === record.filename && page === record.page) {
     if (record.anchor) entry.anchor = record.anchor;
@@ -594,6 +616,7 @@ $('word-form').onsubmit = async event => {
   }
   if (kind === 'selection' && current.lemma && record.word === $('word').value.trim()) entry.surface = record.word;
   if (editing && keyOf(word) === keyOf(record.word)) {
+    if(record.examples)entry.examples=record.examples.filter((_,i)=>!session.dropExamples?.has(i));
     if (record.surface) entry.surface = record.surface;
     if (record.review) entry.review = record.review;
     if (record.recollected) entry.recollected = record.recollected;
@@ -610,7 +633,14 @@ $('word-form').onsubmit = async event => {
   try {
     const title = session.customChapter ? chapter : chapter || await session.chapterReady;
     if (title || session.customChapter || !editing || record.chapter !== undefined) entry.chapter = title || '';
-    await records.save(entry,editing ? record : undefined);
+    if(session.appendTo) {
+      if(!entry.sentence){displayCompact(false);$('sentence').focus();}
+      const target=session.appendTo;
+      let next;
+      try{next=appendExample(target,entry);}
+      catch(e){$('form-error').textContent=e.message;$('save').disabled=$('form-body').inert=false;return;}
+      await records.save(next,target);
+    } else await records.save(entry,editing ? record : undefined);
     if (session.typedLookup) countLookup(session.typedLookup);
     const active = current === session;
     if (active) {
@@ -620,12 +650,13 @@ $('word-form').onsubmit = async event => {
       if (!editing) $('list').scrollTop = 0;
     }
     await updated();
-    if (!current) toast(editing ? '已保存修改' : '已加入生词本');
+    if (!current) toast(session.appendTo ? '已追加原句，保留原复习进度' : editing ? '已保存修改' : '已加入生词本');
   } catch (error) {
     const conflict = error instanceof RecordConflict;
     const message = conflict ? error.message : '保存失败，请检查浏览器的存储权限和可用空间。';
     if (current !== session) return toast(message,true);
     $('save').disabled = $('form-body').inert = false;
+    if(session.appendTo&&conflict){$('form-error').textContent='原卡已变动，请重新查询并选择义项。';await refresh();return;}
     if (!conflict) { $('form-error').textContent = message; return; }
     $('toast').hidden = true;
     const notice = $('edit-conflict');
@@ -800,17 +831,24 @@ async function dictionaryStatus() {
 }
 // Use only the local record id for a cross-tab link. No filename, PDF text
 // or definition travels in the URL or the message.
-async function openOriginal(id) {
+async function openOriginal(id,exampleIndex) {
   try {
     const item = await records.get(id);
-    if (item) { closeDrawer(); return books.follow(item); }
-    toast('这条收藏已被删除。',true);
+    if (item) {
+      const example=Number.isSafeInteger(exampleIndex)?item.examples?.[exampleIndex]:null;
+      if (!Number.isSafeInteger(exampleIndex) || example) {
+        closeDrawer();
+        return books.follow(example ? {...example,word:item.word} : item);
+      }
+      toast('该例句已变动，请重新选择。',true);
+    } else toast('这条收藏已被删除。',true);
   } catch { storageError(); }
-  if (!reader.current.total) return books.start();
+  // A stale deep link can also be the initial navigation of a new tab.
+  if (!reader.current.total && !reader.loading) return books.start();
 }
 window.addEventListener('message',event => {
   if (event.origin === location.origin && event.data?.type === 'pdf-vocab-source' &&
-      Number.isSafeInteger(event.data.id)) openOriginal(event.data.id);
+      Number.isSafeInteger(event.data.id)) openOriginal(event.data.id,event.data.exampleIndex);
 });
 function followLink() {
   if (location.hash === '#known') {
@@ -818,10 +856,10 @@ function followLink() {
     known.open();
     return;
   }
-  const original = /^#source=(\d+)$/.exec(location.hash);
+  const original = /^#source=(\d+)(?:\.(\d+))?$/.exec(location.hash);
   if (!original) return;
   history.replaceState(null,'',location.pathname + location.search);
-  return openOriginal(Number(original[1]));
+  return openOriginal(Number(original[1]),Number(original[2]));
 }
 window.addEventListener('hashchange',followLink);
 Promise.all([refresh(), status(), dictionaryStatus(), followLink() || books.start()]);

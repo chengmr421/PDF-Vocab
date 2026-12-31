@@ -17,6 +17,9 @@ export async function collectContexts(items,active,progress) {
   // Saved contexts remain usable when files have moved or need a password.
   for (const item of items) {
     const word = termKey(item.word,root);
+    for(const row of item.examples||[]){
+      if(saved.has(word)&&examples.wants(word,row.bookId||row.filename,row.chapter))examples.add({...row,word});
+    }
     if (item.sentence && saved.has(word) && examples.wants(word,item.bookId || item.filename,item.chapter)) {
       examples.add({...item,word});
     }

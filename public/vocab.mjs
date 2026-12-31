@@ -1,3 +1,5 @@
+import {managePanel} from './collections.mjs';
+import {senseGroup} from './senses.mjs';
 import {studyStore,lookup} from './storage.mjs';
 import {dictionarySenses, formatSense, formatSenses, renderLemma} from './open-dictionary.mjs';
 import {listPhonetics, renderPhonetics, pronunciationList} from './phonetics.mjs';
@@ -12,6 +14,7 @@ const $ = id => document.getElementById(id);
 const rows = $('word-rows'), scroll = $('word-scroll'), toggle = $('toggle-definitions');
 const listSounds = pronunciationList(scroll);
 const sources = createSourceFilter($('book-filter'),$('chapter-filter'),render);
+$('manage').onclick=managePanel(()=>filtered,async()=>{notify();await refresh();});
 const preference = 'pdf-vocab:hide-definitions';
 const alphabet = new Intl.Collator('en', {sensitivity:'base', numeric:true});
 const sync = typeof BroadcastChannel === 'function' ? new BroadcastChannel('pdf-vocab-sync') : null;
@@ -42,7 +45,7 @@ function displayMode() {
 
 function sourceLink(item,compact = false) {
   const link = node('a','source-link');
-  link.href = './#source=' + item.id;
+  link.href = './#source=' + item.id + (item.exampleIndex==null?'':'.'+item.exampleIndex);
   link.target = '_blank';
   link.rel = 'noopener';
   link.title = '打开 PDF 原文 · ' + sourceLabel(item);
@@ -60,7 +63,7 @@ function sourceLink(item,compact = false) {
       if (!reader || reader.closed || reader.location.origin !== location.origin ||
           !reader.document.getElementById('reader') || reader.document.querySelector('dialog[open],#card:not([hidden])') ||
           reader.document.getElementById('bookmarks').disabled) return;
-      reader.postMessage({type:'pdf-vocab-source',id:item.id},location.origin);
+      reader.postMessage({type:'pdf-vocab-source',id:item.id,exampleIndex:item.exampleIndex},location.origin);
       reader.focus();
       event.preventDefault();
     } catch { /* A closed or navigated reader falls back to the ordinary link. */ }
@@ -102,12 +105,17 @@ function meaningCell(item) {
 }
 
 const detail = $('word-detail');
-let detailId = 0, detailItem;
+let detailId = 0, detailItem, detailGroup;
+function sameWordCards(item) {
+  const key = keyOf(item.word);
+  return items.filter(r => keyOf(r.word) === key);
+}
 function clearDetail() {
   ++detailId;
   studyDetail.clear();
   detailItem = null;
-  for (const id of ['detail-term','detail-phonetics','detail-review','detail-original','detail-lemma','saved-meaning','sense-status','sense-list']) {
+  detailGroup = null;
+  for (const id of ['detail-term','detail-phonetics','detail-review','detail-original','detail-senses','detail-lemma','saved-meaning','sense-status','sense-list']) {
     $(id).replaceChildren();
   }
 }
@@ -131,9 +139,11 @@ async function showDetail(item) {
     original.prepend('重读原文 · ');
     $('detail-original').append(original);
   }
+  detailGroup = sameWordCards(item);
+  senseGroup($('detail-senses'),item,detailGroup,showDetail,sourceLink);
   $('saved-section').hidden = false;
   $('saved-meaning').textContent = item.definition;
-  const showExamples = studyDetail.show(item,items,settings);
+  const showExamples = studyDetail.show(item,items,settings,detailGroup);
   status.textContent = '正在查询本地词典…';
   if (!detail.open) detail.showModal();
   $('detail-scroll').scrollTop = 0;
@@ -183,6 +193,13 @@ function syncDetail() {
     clearDetail();
   } else if (JSON.stringify(item) !== JSON.stringify(detailItem)) {
     showDetail(item);
+  } else {
+    const group = sameWordCards(item);
+    if (JSON.stringify(group) === JSON.stringify(detailGroup)) return;
+    // Refresh peer links and saved examples without clearing the open editor.
+    detailGroup = group;
+    senseGroup($('detail-senses'),item,group,showDetail,sourceLink);
+    studyDetail.updateRelated(group);
   }
 }
 

@@ -16,7 +16,7 @@ export function lookupKey(value) {
 
 // Build search text once per snapshot. Keep it out of saved records and CSV.
 export function wordFilter(items) {
-  const text = new Map(items.map(item => [item, keyOf(item.word + ' ' + item.definition)]));
+  const text = new Map(items.map(item => [item, keyOf([item.word,item.definition,...(item.tags||[])].join(' '))]));
   return (query, ordered = items) => query ? ordered.filter(item => text.get(item).includes(query)) : ordered;
 }
 // Require at least two English words. Contractions and hyphenated words

@@ -107,6 +107,7 @@ async function run() {
   await require('./study.cjs')({browser:app.browser(),origin,out});
   await require('./fsrs.cjs')({browser:app.browser(),origin,out});
   if (process.argv.includes('--study-only')) return;
+  await require('./extensions.cjs')(app.browser(),out);
   await require('./families.cjs')({browser:app.browser(),origin,out});
   await require('./learning.cjs')({browser:app.browser(),origin,out});
   await require('./privacy.cjs')({browser:app.browser(),origin});

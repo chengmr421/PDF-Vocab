@@ -12,6 +12,7 @@
   <link rel="stylesheet" href="./difficulty.css">
   <link rel="stylesheet" href="./families.css">
   <link rel="stylesheet" href="./appearance.css">
+  <link rel="stylesheet" href="./extensions.css">
   <script type="module" src="./app.mjs"></script>
 </head>
 <body>
@@ -43,6 +44,8 @@
           <button id="file-kind" title="查看最近阅读" hidden></button>
         </div>
         <div class="controls">
+          <button class="icon jump-history" id="jump-back" aria-label="后退到上一位置" title="后退到上一位置（Alt + ←）" disabled>↶</button>
+          <button class="icon jump-history" id="jump-forward" aria-label="前进到下一位置" title="前进到下一位置（Alt + →）" disabled>↷</button>
           <button class="icon" id="prev" aria-label="上一页" title="定位到上一页（←）" disabled><svg><use href="./assets/icons.svg#prev"/></svg></button>
           <label class="page-number"><input id="page" aria-label="当前页" inputmode="numeric" value="1" disabled><span>/</span><span id="pages">–</span></label>
           <button class="icon" id="next" aria-label="下一页" title="定位到下一页（→）" disabled><svg><use href="./assets/icons.svg#next"/></svg></button>
@@ -81,6 +84,8 @@
           <button id="find-close" class="icon" title="关闭全文搜索（Esc）" aria-label="关闭全文搜索"><svg><use href="./assets/icons.svg#close"/></svg></button>
         </div>
         <label class="keep-label"><input type="checkbox" autocomplete="off" id="find-whole" checked>全词匹配</label>
+        <label class="keep-label"><input type="checkbox" id="find-forms" autocomplete="off">含变形</label>
+        <button class="text-btn" id="find-shelf">跨书搜索</button>
         <span id="find-status" role="status"></span>
         <div class="sheet jump-list" id="find-results" aria-label="全文搜索结果" hidden></div>
       </section>
@@ -91,6 +96,7 @@
         </div>
         <label class="keep-label"><input id="highlight-mastered" type="checkbox" autocomplete="off" checked>显示已掌握的单词</label>
         <label class="keep-label"><input id="highlight-forms" type="checkbox" autocomplete="off" checked>匹配词典中的变形</label>
+        <label class="keep-label"><input id="hover-meaning" type="checkbox" autocomplete="off">悬停显示收藏释义</label>
         <p id="form-unavailable" hidden>词形索引不可用，仅匹配收藏的拼写。</p>
       </section>
       <section id="marks-panel" class="sheet" aria-label="目录与书签" hidden>
@@ -124,6 +130,7 @@
       <div class="notes-top">
         <div class="notes-heading">
           <h2><svg><use href="./assets/icons.svg#bookmark"/></svg>生词本<span id="count">0</span></h2>
+          <button class="text-btn" id="open-lookups">查词历史</button>
           <button class="text-btn" id="manual"><svg><use href="./assets/icons.svg#plus"/></svg>手动添加</button>
           <button class="icon" id="hide-notes" aria-label="收起生词本"><svg><use href="./assets/icons.svg#close"/></svg></button>
         </div>
@@ -200,6 +207,7 @@
           <textarea lang="en" rows="1" placeholder="输入单词或短语" id="word" required></textarea>
           <button class="icon" type="button" id="lookup" title="重新查词" aria-label="重新查词"><svg><use href="./assets/icons.svg#search"/></svg></button>
         </div>
+        <section id="prior-senses" class="sense-box" hidden></section>
         <div id="od-matches" class="lemma-row" role="group" aria-label="单词原形"></div>
         <div id="pronunciations" hidden></div>
         <section id="compact-result" aria-live="polite">
@@ -243,6 +251,7 @@
           <div id="source-note"></div>
           <label>章节<input id="source-chapter" placeholder="选填，可自定义"></label>
         </div>
+        <label class="tag-editor">标签<input id="word-tags" placeholder="可选，多个标签用逗号分隔"></label>
         <div id="form-error" class="error" role="alert"></div>
       </div>
       <div class="form-actions">
@@ -335,6 +344,12 @@
         <button class="secondary">提取单词</button>
       </form>
       <label class="search"><svg aria-hidden="true"><use href="./assets/icons.svg#search"/></svg><input id="preview-query" type="search" aria-label="搜索预习单词" placeholder="搜索单词" title="可搜索原文中的词形" spellcheck="false" autocomplete="off"></label>
+    </div>
+    <div class="preview-ignore">
+      <label title="在句中首字母大写且无小写用例的词，可能包括人名或地名"><input type="checkbox" id="preview-names">隐藏疑似人名、地名</label>
+      <label title="预习范围内至少两页相同的首尾行，忽略页码变化"><input type="checkbox" id="preview-margins">过滤重复页眉页脚</label>
+      <button class="text-btn" id="ignore-selected" disabled>本书忽略所选</button>
+      <button class="text-btn" id="restore-ignored">恢复忽略</button>
     </div>
     <div id="preview-status" role="status"></div>
     <div id="preview-body" hidden>
@@ -509,7 +524,14 @@
   <dialog id="guide" class="sheet">
     <div class="sheet-heading"><h2>使用帮助</h2><button class="icon" aria-label="关闭" data-close><svg><use href="./assets/icons.svg#close"/></svg></button></div>
     <div class="dialog-content">
+      <h3>读完一段再整理</h3>
+      <p>侧栏的「查词历史」可筛选未收藏的词、跨书查过的词和近 7 天高频词。点击单词可核对释义和原句，勾选后可批量收藏、确认或忽略。旧记录只有累计次数。</p>
+      <p>查到已收藏的词时，展开已有义项，选择追加原句、新增义项或单独建卡。追加保留原复习进度。编辑生词时可以给卡片添加标签，或移除附加例句。</p>
+      <p>「全部生词 → 批量管理」可修改标签、章节和释义，也可将记录连同复习历史移入回收站。从上方的「当前列表」切换到「回收站」即可恢复。</p>
       <h3>阅读 PDF</h3>
+      <p>用 Alt + ← / → 或工具栏弯箭头返回跳转前后的位置。「生词高亮」菜单可以开启悬停释义。全文搜索可勾选「含变形」，也可以搜索最近阅读中可打开的其他书籍。</p>
+      <p>预习可过滤疑似人名、地名和重复页眉页脚。「本书忽略列表」可恢复误选词。熟词推定的高、中、低表示阅读证据强弱，悬停可查看判断条件。</p>
+      <p>拼写题会标出漏写、多写和错写的字母。结算时可集中重练错题，重练不改变复习间隔。</p>
       <p>点击「打开 PDF」或把文件拖入窗口。向下滚动即可连续阅读。工具栏显示当前页，可用 ← / → 定位相邻页，或输入页码按回车跳转。点击缩放比例可切换显示方式。按 Esc 退出专注阅读。</p>
       <p>点击「打开文件夹」或将文件夹拖入阅读区，按文件名或子文件夹名搜索，点击列表中的 PDF 即可阅读。再次点击文件夹按钮可切换文档或更换文件夹。刷新网页后需要重新选择文件夹。</p>
       <p>按 Ctrl+F 或点击阅读工具栏的放大镜搜索整本 PDF。刚划完词时按 Ctrl+F 可直接查找选文。点击匹配计数可查看各页上下文。按 Enter 跳到下一处，Shift+Enter 回到上一处。取消「全词匹配」可搜索单词的一部分。没有文字层的扫描页需要先做 OCR。</p>

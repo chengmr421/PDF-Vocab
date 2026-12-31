@@ -46,9 +46,50 @@ export function createReader({onSelect, onChange, onRelayout, toast}) {
   let isSample = false, jump = null;
   let documentId, lifetime, lastCursor, chapters, storageWarning = false;
   history.scrollRestoration = 'manual';
+  const past=[],future=[];
+  let followBook,restoring=false;
+  function pointHere() {
+    const point=position();
+    return point&&documentId?{...point,bookId:documentId,filename}:null;
+  }
+  function navState(){
+    $('jump-back').disabled=!past.length||!!loadingTask;
+    $('jump-forward').disabled=!future.length||!!loadingTask;
+  }
+  function remember(point){
+    if(!point||restoring)return;
+    const last=past.at(-1);
+    if(!last||last.bookId!==point.bookId||last.page!==point.page||last.mode!==point.mode||
+       Math.abs(point.offset-last.offset)>.002||Math.abs(point.x-last.x)>.002)past.push(point);
+    if(past.length>100)past.shift();
+    future.length=0;
+    navState();
+  }
+  async function travel(from,to){
+    if(!from.length||restoring||loadingTask)return;
+    const before=pointHere(),target=from.at(-1);
+    // File selection or permission can finish after followBook returns. Only
+    // move the history entries when the intended PDF actually opens.
+    function commit() {
+      if(documentId!==target.bookId || from.at(-1)!==target)return;
+      from.pop();
+      if(before)to.push(before);
+      navState();
+    }
+    restoring=true;
+    try{
+      if(target.bookId===documentId) {
+        goTo(target.page,target);
+        commit();
+      } else await followBook({...target,returnPoint:{point:target,commit}});
+    }finally{restoring=false;navState();}
+  }
+  $('jump-back').onclick=()=>travel(past,future);
+  $('jump-forward').onclick=()=>travel(future,past);
   const defaultScale = 96 / 72;
   const levels = [25,33,50,67,75,80,90,100,110,125,150,175,200,250,300,350,400];
   function controls() {
+    navState();
     const pending = !pdf || !!loadingTask;
     $('open-preview').disabled = $('open-difficulty').disabled = pending || !documentId;
     $('bookmarks').disabled = $('find-toggle').disabled = pending;
@@ -82,11 +123,12 @@ export function createReader({onSelect, onChange, onRelayout, toast}) {
       $('loading').hidden = true;
     }
   }
-  async function open(file, {copy = false, cachedId = '', expectedId = ''} = {}) {
+  async function open(file, {copy = false, cachedId = '', expectedId = '', returnPoint} = {}) {
     if (file && !/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') {
       return toast('请选择 PDF 文件。', true);
     }
     flushPosition();
+    const departure=pointHere();
     const request = ++incoming;
     onChange();
     find.reset();
@@ -110,7 +152,7 @@ export function createReader({onSelect, onChange, onRelayout, toast}) {
         return {mismatch:true};
       }
       const blob = file && copy ? new Blob([data], {type:'application/pdf'}) : null;
-      const saved = resumePosition(id);
+      const saved = returnPoint?.point ?? resumePosition(id);
       task = loadingTask = pdfTask(data);
       task.onPassword = (update, reason) => {
         if (request !== incoming) return;
@@ -163,6 +205,8 @@ export function createReader({onSelect, onChange, onRelayout, toast}) {
       });
       paper.replaceChildren(fragment);
       layout(false, resume);
+      if (returnPoint) returnPoint.commit();
+      else if(departure&&departure.bookId!==id) remember(departure);
       return {id, blob, filename, total: doc.numPages};
     } catch (err) {
       if (request !== incoming) return;
@@ -399,6 +443,7 @@ export function createReader({onSelect, onChange, onRelayout, toast}) {
       $('page').value = page;
       return;
     }
+    remember(pointHere());
     if (!locating) find.cancelJump();
     onChange();
     if (point?.mode && zoomMode(point.mode) !== mode) {
@@ -454,6 +499,11 @@ export function createReader({onSelect, onChange, onRelayout, toast}) {
   document.addEventListener('keydown', e => {
     if (document.querySelector('dialog[open],#appearance:popover-open') || !$('card').hidden || document.body.classList.contains('drawer')) return;
     if (e.key === 'Escape') focusMode(false);
+    if(e.altKey&&!e.ctrlKey&&!e.shiftKey&&!e.metaKey&&['ArrowLeft','ArrowRight'].includes(e.key)){
+      const b=$(e.key==='ArrowLeft'?'jump-back':'jump-forward');
+      if(!b.disabled){e.preventDefault();b.click();}
+      return;
+    }
     if (e.target.matches('input, textarea, select') || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || loadingTask) return;
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
       e.preventDefault();
@@ -518,7 +568,12 @@ export function createReader({onSelect, onChange, onRelayout, toast}) {
   return {
     open, goTo, position, followDestination, chapter, checkSelection, outlineIndex, readText,
     resolveDestination:dest => resolveDestination(pdf,dest),
-    showSource:find.source, findText:find.open,
+    navigation(fn){followBook=fn;},
+    showSource(item,opened=false){
+      const was=restoring;
+      restoring=was||opened;
+      try{find.source(item);}finally{restoring=was;}
+    }, findText:find.open,
     get loading() { return !!loadingTask; },
     get document() { return pdf; },
     updateHighlights: highlights.update,

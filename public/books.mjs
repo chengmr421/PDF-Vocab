@@ -66,22 +66,23 @@ export function createBooks({reader, ask, toast, onShelfChange, onPreview}) {
   async function sample(remember = true, target) {
     const ticket = ++serial;
     marks.close();
-    const result = await reader.open();
+    const result = await reader.open(undefined,{returnPoint:target?.returnPoint});
     if (!result || ticket !== serial) return;
     badge('');
     if (remember) prefs.set('last',null);
-    if (target) reader.showSource(target);
+    if (target && !target.returnPoint) reader.showSource(target,true);
     onShelfChange?.();
   }
   async function display(ticket, file, {handle, existing, copy=false, target} = {}) {
     if (ticket !== serial) return;
     marks.close();
     const fromCache = existing?.kind === 'copy';
-    const result = await reader.open(file,{copy, cachedId:fromCache ? existing.id : '',expectedId:target?.bookId});
+    const result = await reader.open(file,{copy, cachedId:fromCache ? existing.id : '',
+      expectedId:target?.bookId,returnPoint:target?.returnPoint});
     if (ticket !== serial || !result) return;
     if (result.mismatch) return promptAgain(target,null,'文件内容与收藏时不同。请选择原来的 PDF，改名不影响识别。',target);
     const {id, blob, filename, total} = result;
-    if (target) reader.showSource(target);
+    if (target && !target.returnPoint) reader.showSource(target,true);
     const kind = fromCache || blob ? 'copy' : handle ? 'link' : 'manual';
     const info = {id, filename, total, kind, size:file.size, opened:Date.now()};
     badge('保存中…');

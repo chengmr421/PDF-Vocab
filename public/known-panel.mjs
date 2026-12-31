@@ -1,3 +1,4 @@
+import {confidence} from './study-tools.mjs';
 import {keyOf} from './core.mjs';
 import {chooseCsv,download} from './downloads.mjs';
 import {createKnownIndex} from './known-index.mjs';
@@ -179,6 +180,11 @@ export function createKnownPanel({reader,toast,ask,closeDrawer,reopen,onReady,le
     const tr = node('tr'), buttons = node('td');
     const badge = node('td');
     badge.append(node('span',labels[source],'known-source ' + source));
+    if (source==='reading' && view!=='suspect') {
+      const level=node('small',' · '+confidence(row,queries(word)));
+      level.title='推定可信度。仅见 1 次或查词满 3 次为低，至少 2 本书共 4 次且未查词为高，其他为中。';
+      badge.append(level);
+    }
     const volume = node('td',format(books.size));
     volume.title = [...books].map(([id,n]) => (state.documents.get(id)?.filename || id) + ' · ' + n + ' 次').join('\n');
     const set = value => change(['word',word],value);

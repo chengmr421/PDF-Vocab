@@ -2,6 +2,7 @@ import {keyOf, lookupKey, shardOf} from './core.mjs';
 import {inflectionRoot, listsForm, ordinaryGroup, properGroup, wordKeys} from './dictionary-matching.mjs';
 import {preferences,today,tomorrow,dailyQuota,schedule} from './study.mjs';
 
+import {addLookup} from './study-tools.mjs';
 let database;
 function openDatabase() {
   if (database) return database;
@@ -104,7 +105,51 @@ export const records = {
   save: (r, original) => r.id == null
     ? run('words', 'readwrite', s => s.add(r))
     : changeRecord(r.id,original,s => s.put(r),keyOf(original.word) !== keyOf(r.word)),
-  remove: (id, original) => changeRecord(id,original,s => s.delete(id),true)
+  async remove(id,original) {
+    const item=original||await records.get(id);
+    if(item)await records.batch([item],'trash');
+  },
+  // Keep this on the existing schema. Archive a card and its review events
+  // together, so an undo, edit or review in another tab cannot split them.
+  trash: () => run('study','readonly',s=>s.getAll(IDBKeyRange.bound(['trash',0],['trash',Infinity]))),
+  async batch(rows,action,changes=[]) {
+    if (!rows.length) return;
+    if (!['edit','trash','restore','purge'].includes(action)) throw Error('未知操作');
+    const conflict = await run(['words','reviewLog','study'],'readwrite',(words,log,study)=>{
+      const outcome={};
+      const archived=action==='restore'||action==='purge';
+      const reads=rows.map(r=>archived ? study.get(['trash',r.card.id]) : words.get(r.id));
+      reads.at(-1).onsuccess=()=>{
+        for(const [i,r] of reads.entries()) {
+          if(!r.result || JSON.stringify(r.result)!==JSON.stringify(rows[i])) {
+            outcome.result=new RecordConflict(r.result);
+            return;
+          }
+        }
+        for(const [i,row] of rows.entries()) {
+          const item=archived ? row.card : row, key=['trash',item.id];
+          if(action==='edit') { words.put({...item,...changes[i]}); continue; }
+          if(archived) {
+            if(action==='restore') {
+              words.add(item);
+              for(const [id,event] of row.history) log.add(event,id);
+            }
+            study.delete(key);
+            continue;
+          }
+          words.delete(item.id);
+          const range=log.index('card'), keys=range.getAllKeys(item.id), events=range.getAll(item.id);
+          events.onsuccess=()=>{
+            const history=keys.result.map((id,j)=>[id,events.result[j]]);
+            study.add({card:item,history,at:Date.now()},key);
+            for(const id of keys.result) log.delete(id);
+          };
+        }
+      };
+      return outcome;
+    });
+    if(conflict) throw conflict;
+  }
 };
 
 export class DailyLimit extends Error {}
@@ -201,13 +246,24 @@ export const studyStore = {
     const start = anchor?.start ?? -1;
     return run('lookups','readwrite',store => {
       const request = store.get([term,book,page,start]);
-      request.onsuccess = () => store.put({term,book,page,start,count:(request.result?.count || 0)+1});
+      request.onsuccess = () => store.put(addLookup(request.result,{term,book,page,start,...(anchor&&!anchor.endPage?{end:anchor.end}:{})},Date.now()));
     });
   },
   lookups: term => run('lookups','readonly',s => term ? s.index('term').getAll(term) : s.getAll()),
+  ignored: () => run('study','readonly',s=>s.get('lookup-ignore')),
+  ignore(words,enabled) {
+    return run('study','readwrite',s=>{
+      const read=s.get('lookup-ignore');
+      read.onsuccess=()=>{
+        const hidden=new Set(read.result);
+        for(const word of words) enabled ? hidden.add(word) : hidden.delete(word);
+        s.put([...hidden],'lookup-ignore');
+      };
+    });
+  },
   clearLookups(matchesBook) {
-    return run('lookups','readwrite',store => {
-      if (!matchesBook) return store.clear();
+    return run(['lookups','study'],'readwrite',(store,study) => {
+      if (!matchesBook) {study.delete('lookup-ignore');return store.clear();}
       const removed = new Map();
       const scan = store.openCursor();
       scan.onsuccess = () => {

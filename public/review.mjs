@@ -1,3 +1,4 @@
+import {spellingDiff,rotatingExample} from './study-tools.mjs';
 import {keyOf} from './core.mjs';
 import {studyStore,RecordConflict,DailyLimit} from './storage.mjs';
 import {renderPhonetics} from './phonetics.mjs';
@@ -71,6 +72,8 @@ export function createReview({notify, refresh}) {
   });
 
   const sources = createSourceFilter(source,$('review-chapter'),plan,{all:'全部生词'});
+  const practiceTurns=new Map();
+  const retry=$('retry-missed');
   const scope = () => cross ? [...groups.values()].map(g => g.cards[0]) : sources.filter(items);
   const practiceName = () => cross ? '跨书语境' : special ? '顽固专项' : '自由练习';
   const load = now => dailyPlan(items,prefs,totals,now);
@@ -213,16 +216,34 @@ export function createReview({notify, refresh}) {
     if (!queue.length) return plan();
     panel.close();
     session = {queue:queue.map(item => item.id),mode:one ? 'cloze' : mode(),one:!!one,groups:cross ? groups : null,
-      index:0,grades:[0,0,0,0],skipped:0,deferred:0,leeches:[]};
+      missed:[],index:0,grades:[0,0,0,0],skipped:0,deferred:0,leeches:[]};
     next();
   }
   begin.onclick = () => start();
+  // An edit can reuse the card id for a different word. A retry belongs to
+  // the original term, even if the edit arrived between two retry questions.
+  function retryItems() {
+    return session.missed.filter(m => {
+      const card = byId.get(m.id);
+      return card && keyOf(card.word) === m.term;
+    });
+  }
+  retry.onclick=()=>{
+    if(!session?.missed.length||busy)return;
+    const missed=retryItems();
+    if(!missed.length)return summary();
+    practice=true;
+    session={queue:missed.map(m=>m.id),mode:session.mode,groups:session.groups,redo:missed,
+      missed:[],index:0,grades:[0,0,0,0],skipped:0,deferred:0,leeches:[]};
+    next();
+  };
 
   function report(message) {
     error.textContent = message;
     error.hidden = false;
   }
   function clearAnswer() {
+    $('spelling-diff').replaceChildren();
     $('review-answer').hidden = $('grading').hidden = true;
     for (const id of ['review-verdict','answer-word','answer-meaning','answer-sentence','answer-source',
       'answer-sounds','question-sounds','meaning-hint']) $(id).replaceChildren();
@@ -243,7 +264,8 @@ export function createReview({notify, refresh}) {
     while (s.index < s.queue.length) {
       item = byId.get(s.queue[s.index]);
       const original = s.groups?.get(item?.id)?.cards[0];
-      if (original && keyOf(original.word) !== keyOf(item.word)) item = null;
+      const term = s.redo?.[s.index]?.term ?? (original && keyOf(original.word));
+      if (item && term != null && term !== keyOf(item.word)) item = null;
       if (item && (practice || (item.review ? isDue(item) : (available ??= load(Date.now()).available)))) break;
       s.index++;
       if (item && !item.review) s.deferred++;
@@ -264,15 +286,17 @@ export function createReview({notify, refresh}) {
     $('question').textContent = '';
     $('question-label').textContent = '正在准备题目…';
     input.hidden = $('show-hint').hidden = reveal.hidden = true;
-    const questionMode = s.mode === 'mixed' ? mixedMode(item,s.index) : s.mode;
+    const redo=s.redo?.[s.index];
+    const questionMode = redo?.mode || (s.mode === 'mixed' ? mixedMode(item,s.index) : s.mode);
     const group = s.groups?.get(item.id);
-    const sentence = group?.example.sentence || item.studySentence || item.sentence;
+    const example=s.example=redo?.example||group?.example||rotatingExample(item,(item.review?.count||0)+(practice?(practiceTurns.get(item.id)||0):0));
+    const sentence = example.sentence;
     s.sentence = sentence;
     const blank = questionMode !== 'cloze' || !sentence ? null : group
-      ? contextBlank(item,group.example,await wordForms()) : cloze({...item,sentence},await wordForms());
+      ? contextBlank(item,group.example,await wordForms()) : cloze({...item,sentence,surface:example.surface||item.surface},await wordForms());
     if (s !== session || !dialog.open || s.item !== item) return;
     s.actualMode = questionMode === 'cloze' && !blank ? 'spell' : questionMode;
-    $('review-kind').textContent = (s.one ? '专项练习' : practice ? practiceName() : '今日复习') + ' · ' + modes[s.actualMode];
+    $('review-kind').textContent = (s.redo ? '错题重练' : s.one ? '专项练习' : practice ? practiceName() : '今日复习') + ' · ' + modes[s.actualMode];
     const typed = s.actualMode === 'spell' || s.actualMode === 'cloze';
     s.expected = blank?.answer || item.word;
     const english = s.actualMode === 'en';
@@ -328,6 +352,21 @@ export function createReview({notify, refresh}) {
     if (!input.hidden) {
       const correct = keyOf(input.value) === keyOf(expected);
       s.correct = correct;
+      if(!correct&&input.value.trim()){
+        const diff=$('spelling-diff'),legend=document.createElement('small');
+        const changes=spellingDiff(input.value,expected);
+        for(const [type,given,want] of changes){
+          const mark=document.createElement('span');
+          mark.className=type;
+          mark.textContent=type==='wrong'?given+'→'+want:type==='missing'?want:given;
+          mark.title=({extra:'多写',wrong:'错写',missing:'漏写',same:'正确'})[type];
+          diff.append(mark);
+        }
+        if(changes.length){
+          legend.textContent='蓝色下划线为漏写 · 橙色删除线为多写 · 红色箭头为错写及修正';
+          diff.append(legend);
+        }
+      }
       verdict.className = correct ? 'correct' : 'missed';
       verdict.textContent = (correct ? '回答正确' : input.value.trim() ? '拼写不一致' : '参考答案') +
         (keyOf(expected) !== keyOf(item.word) ? ' · 原句用词 ' + expected : '');
@@ -341,7 +380,7 @@ export function createReview({notify, refresh}) {
       group ? '收藏释义（请结合语境辨别） · '+item.definition : item.definition;
     $('answer-sentence').textContent = s.sentence || '';
     $('answer-source').textContent = group ? sourceLabel(group.example)
-      : item.studySentence ? item.studyCredit || '复习例句' : sourceLabel(item);
+      : item.studySentence ? item.studyCredit || '复习例句' : sourceLabel(s.example);
     if (group) compareExamples($('contrast'),group);
     $('grade-label').textContent = practice ? '仅记录练习历史 · 按 1–4 选择' : '独立想起才选「困难」及以上 · 按 1–4 选择';
     buttons.forEach((button,i) => {
@@ -370,7 +409,9 @@ export function createReview({notify, refresh}) {
         answer.context = await fingerprint(new TextEncoder().encode(keyOf(s.sentence)));
       }
       const saved = await studyStore.grade(item,answer,now);
-      s.undo = {receipt:saved.undo,index:s.index,rating,skipped:s.skipped,deferred:s.deferred,leeches:s.leeches.length};
+      s.undo = {missed:s.missed.length,receipt:saved.undo,index:s.index,rating,skipped:s.skipped,deferred:s.deferred,leeches:s.leeches.length};
+      if(practice&&!s.groups&&!s.redo&&item.examples?.length)practiceTurns.set(item.id,(practiceTurns.get(item.id)||0)+1);
+      if(rating===0||s.correct===false)s.missed.push({id:item.id,term:keyOf(item.word),mode:s.actualMode,example:s.example});
       if (s.groups) previousExamples.set(item.id,s.sentence);
       if (!answer.practice) {
         const {review,settings} = saved;
@@ -423,6 +464,9 @@ export function createReview({notify, refresh}) {
       s.skipped = action.skipped;
       s.deferred = action.deferred;
       s.leeches.length = action.leeches;
+      s.missed.length=action.missed;
+      const id=action.receipt.before.id;
+      if(practice&&!s.groups&&!s.redo&&action.receipt.before.examples?.length)practiceTurns.set(id,Math.max(0,(practiceTurns.get(id)||1)-1));
       card.inert = false;
       await next();
     } catch (err) {
@@ -460,6 +504,9 @@ export function createReview({notify, refresh}) {
     }));
     $('leech-notice').hidden = !session.leeches.length;
     $('leech-notice').textContent = session.leeches.join('、') + ' 已加入顽固生词本，仍按计划复习。';
+    const missed = retryItems().length;
+    retry.hidden = !missed;
+    retry.textContent='重练本轮错题 · '+missed+' 条';
     const more = $('more-review');
     more.textContent = !practice && left ? '继续复习' : '选择练习';
     more.onclick = !practice && left ? () => start() : settings;

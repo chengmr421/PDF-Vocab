@@ -204,7 +204,25 @@ export const studyStore = {
       request.onsuccess = () => store.put({term,book,page,start,count:(request.result?.count || 0)+1});
     });
   },
-  lookups: term => run('lookups','readonly',s => term ? s.index('term').getAll(term) : s.getAll())
+  lookups: term => run('lookups','readonly',s => term ? s.index('term').getAll(term) : s.getAll()),
+  clearLookups(matchesBook) {
+    return run('lookups','readwrite',store => {
+      if (!matchesBook) return store.clear();
+      const removed = new Map();
+      const scan = store.openCursor();
+      scan.onsuccess = () => {
+        const cursor = scan.result;
+        if (!cursor) return;
+        const {book,term,count} = cursor.value;
+        if (book && matchesBook(book)) {
+          removed.set(term,(removed.get(term) || 0) + count);
+          cursor.delete();
+        }
+        cursor.continue();
+      };
+      return {result:removed};
+    });
+  }
 };
 export const custom = {
   get: key => run('entries', 'readonly', s => s.get(key)),

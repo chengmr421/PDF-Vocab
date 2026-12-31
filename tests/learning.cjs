@@ -40,7 +40,7 @@ module.exports = async function learning({browser,origin,out}) {
     assert.equal(await page.inputValue('#word'),word);
   }
   async function exportOne(tab) {
-    const [download] = await Promise.all([tab.waitForEvent('download'),tab.click('#export-filtered')]);
+    const [download] = await Promise.all([tab.waitForEvent('download'),tab.click('#export-filtered').then(() => tab.click('#csv-full'))]);
     const csv = await fs.readFile(await download.path(),'utf8');
     assert.match(csv,/forest/);
     assert.doesNotMatch(csv,/"plan"/);

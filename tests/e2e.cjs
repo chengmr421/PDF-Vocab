@@ -84,6 +84,7 @@ async function run() {
   console.log('Output:',out);
   await launch();
   console.log('Browser:',app.browser().version(),executablePath);
+  if (process.argv.includes('--privacy-only')) return await require('./privacy.cjs')({browser:app.browser(),origin});
   if (process.argv.includes('--families-only')) return await require('./families.cjs')({browser:app.browser(),origin,out});
   if (process.argv.includes('--learning-only')) return await require('./learning.cjs')({browser:app.browser(),origin,out});
   if (process.argv.includes('--fsrs-only')) return await require('./fsrs.cjs')({browser:app.browser(),origin,out});
@@ -108,6 +109,7 @@ async function run() {
   if (process.argv.includes('--study-only')) return;
   await require('./families.cjs')({browser:app.browser(),origin,out});
   await require('./learning.cjs')({browser:app.browser(),origin,out});
+  await require('./privacy.cjs')({browser:app.browser(),origin});
   assert.equal(await page.locator('.pdf-page').count(),3);
   for (const n of [1,2,3]) {
     const selector = '.pdf-page[data-page="'+n+'"]';
@@ -238,6 +240,7 @@ async function run() {
   await page.click('#dismiss');
   const event = page.waitForEvent('download');
   await page.click('#export');
+  await page.click('#csv-full');
   const file = await event;
   await file.saveAs(path.join(out, 'export.csv'));
   const buf = fs.readFileSync(path.join(out, 'export.csv'));

@@ -134,7 +134,11 @@ if (raw.digest('hex') !== pins['distribution.jsonl']) throw Error('解压数据 
 if ((!familiesOnly && bins.size !== meta.shards) || meta.count !== 84212) throw Error('分片或记录数量异常，未发布。');
 const rows = families.finish();
 const familyName = 'families.json.gz';
-writeFileSync(join(stage,familyName),gzipSync(JSON.stringify({version:1,source:meta.source,license:meta.license,rows}),{level:9}));
+writeFileSync(join(stage,familyName),gzipSync(JSON.stringify({
+  version:1,source:meta.source,license:meta.license,
+  supplement:'PDF Vocab / ECDICT (MIT, Copyright (c) 2025 Linwei). See NOTICE.txt and ../LICENSE.',
+  seedRevision:2,rows
+}),{level:9}));
 console.log('词汇家族',rows.filter(row=>!row[1]).length,'组，成员',rows.length,'个');
 function copyNotices() {
   for (const filename of ['NOTICE.txt','CC-BY-SA-4.0.txt']) {

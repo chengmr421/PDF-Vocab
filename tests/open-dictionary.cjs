@@ -214,6 +214,7 @@ module.exports = async function checkOpen({app,page,out,shot,origin,pdfName,sele
   assert.deepEqual(await page.locator('.entry .phonetics > span').allTextContents(),['英/ɪkˈskjuːs/','美/ɪksˈkjus/']);
   const file = page.waitForEvent('download');
   await page.click('#export');
+  await page.click('#csv-full');
   const exportPath = path.join(out,'lemma.csv');
   await (await file).saveAs(exportPath);
   assert.deepEqual([...parseCsv(fs.readFileSync(exportPath,'utf8'))][1],
@@ -297,6 +298,7 @@ module.exports = async function checkOpen({app,page,out,shot,origin,pdfName,sele
     assert.doesNotMatch(await review.textContent('body'),/执着状态|我的爱好/);
     const event = review.waitForEvent('download');
     await review.click('#export-words');
+    await review.click('#csv-full');
     const csv = path.join(out,'offline-obsession.csv');
     await (await event).saveAs(csv);
     const bytes = fs.readFileSync(csv);
@@ -318,6 +320,7 @@ module.exports = async function checkOpen({app,page,out,shot,origin,pdfName,sele
     await review.click('#close-detail');
     const multi = review.waitForEvent('download');
     await review.click('#export-words');
+    await review.click('#csv-full');
     const allCsv = path.join(out,'all-meanings.csv');
     await (await multi).saveAs(allCsv);
     assert.deepEqual([...parseCsv(fs.readFileSync(allCsv,'utf8'))][1],[word,all,'His obsession began in July.',pdfName,'1']);
@@ -348,6 +351,7 @@ module.exports = async function checkOpen({app,page,out,shot,origin,pdfName,sele
     await review.click('#close-detail');
     const download = review.waitForEvent('download');
     await review.click('#export-words');
+    await review.click('#csv-full');
     const viableCsv = path.join(out,'viable.csv');
     await (await download).saveAs(viableCsv);
     const data = [...parseCsv(fs.readFileSync(viableCsv,'utf8'))];
@@ -378,6 +382,7 @@ module.exports = async function checkOpen({app,page,out,shot,origin,pdfName,sele
     await review.click('#close-detail');
     const singleDownload = review.waitForEvent('download');
     await review.click('#export-words');
+    await review.click('#csv-full');
     const singleCsv = path.join(out,'viable-single.csv');
     await (await singleDownload).saveAs(singleCsv);
     assert.deepEqual([...parseCsv(fs.readFileSync(singleCsv,'utf8'))][1],

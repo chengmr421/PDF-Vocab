@@ -90,6 +90,8 @@ const csv = recordsCsv([sample]);
 assert.equal(Buffer.from(csv).subarray(0,3).toString('hex'), 'efbbbf');
 assert.deepEqual([...parseCsv(csv)][1], [sample.word, sample.definition, sample.sentence, sample.filename, '2']);
 assert.equal([...parseCsv(recordsCsv([{...sample,word:'=1+2'}]))][1][0], "'=1+2");
+assert.deepEqual([...parseCsv(recordsCsv([sample,{...sample,word:'=1+2'}],true))],
+  [['单词或短语'],[sample.word],["'=1+2"]]);
 assert.deepEqual(dictionaryRows('\ufeffword,definition\r\n"look up","查, 询"\r\nLook UP,"用""引号""\n多行"\n'),
   [{word:'look up', definitions:['查, 询','用"引号"\n多行']}]);
 assert.throws(() => dictionaryRows('term,definition\nok,a'));

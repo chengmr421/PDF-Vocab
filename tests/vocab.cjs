@@ -36,6 +36,7 @@ module.exports = async function checkWords({page, out, faults, expected, definit
     assert.equal(await words.locator('.definition').count(),0);
     const event=words.waitForEvent('download');
     await words.click('#export-words');
+    await words.click('#csv-full');
     const file=await event;
     const dest=path.join(out,'review.csv');
     await file.saveAs(dest);

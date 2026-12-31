@@ -17,7 +17,7 @@
     <a href="./" id="reader-link"><svg aria-hidden="true"><use href="./assets/icons.svg#back"/></svg>返回阅读</a>
     <a href="./families.html" id="families-link" target="_blank" rel="noopener" title="词汇家族" aria-label="词汇家族"><svg aria-hidden="true"><use href="./assets/icons.svg#preview"/></svg><span>词汇家族</span></a>
     <a href="./#known" id="known-link" target="_blank" rel="noopener" title="已掌握词库" aria-label="已掌握词库"><svg aria-hidden="true"><use href="./assets/icons.svg#known"/></svg><span>已掌握词库</span></a>
-    <button class="secondary" id="export-words" disabled title="导出所有生词和完整释义"><svg aria-hidden="true"><use href="./assets/icons.svg#download"/></svg>导出 CSV</button>
+    <button class="secondary" id="export-words" disabled aria-haspopup="dialog" title="选择仅词条或完整记录"><svg aria-hidden="true"><use href="./assets/icons.svg#download"/></svg>导出 CSV</button>
   </header>
   <main>
     <div class="list-title">
@@ -40,7 +40,7 @@
         </div>
         <div id="match-actions" hidden>
           <span id="matches" role="status" hidden></span>
-          <button id="export-filtered" class="text-btn" title="导出筛选结果及完整释义">导出筛选结果 CSV</button>
+          <button id="export-filtered" class="text-btn" aria-haspopup="dialog" title="选择仅词条或完整记录">导出筛选结果 CSV</button>
         </div>
         <label class="order">
           <svg aria-hidden="true"><use href="./assets/icons.svg#order"/></svg>

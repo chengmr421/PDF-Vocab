@@ -154,9 +154,9 @@
         <a id="today-review" href="./vocab.html#review" target="_blank" rel="opener" hidden><svg aria-hidden="true"><use href="./assets/icons.svg#review"/></svg>今日复习<span id="today-count"></span><svg aria-hidden="true"><use href="./assets/icons.svg#next"/></svg></a>
         <div class="notes-actions">
           <a class="primary" id="all-words" href="./vocab.html" target="_blank" rel="opener" title="在新标签页打开生词本">全部生词<svg aria-hidden="true"><use href="./assets/icons.svg#open-tab"/></svg></a>
-          <button class="secondary" id="export" disabled><svg><use href="./assets/icons.svg#download"/></svg>导出 CSV</button>
+          <button class="secondary" id="export" aria-haspopup="dialog" disabled><svg><use href="./assets/icons.svg#download"/></svg>导出 CSV</button>
         </div>
-        <button type="button" class="text-btn" id="export-filtered" hidden>导出筛选结果 CSV</button>
+        <button type="button" class="text-btn" id="export-filtered" aria-haspopup="dialog" hidden>导出筛选结果 CSV</button>
         <div id="storage-status"><svg><use href="./assets/icons.svg#shield"/></svg><span>生词仅保存在当前浏览器</span></div>
       </footer>
     </aside>
@@ -207,7 +207,8 @@
           <p id="compact-gloss"></p>
           <small id="compact-note"></small>
         </section>
-        <div class="lookup-meta"><span id="dictionary-result" role="status"></span><button type="button" id="show-pairs" class="text-btn" aria-controls="open-entries" hidden>收起例句</button><button type="button" id="online" class="text-btn" hidden>用 DeepL 翻译选文</button></div>
+        <div class="lookup-meta"><span id="dictionary-result" role="status"></span><button type="button" id="show-pairs" class="text-btn" aria-controls="open-entries" hidden>收起例句</button><button type="button" id="online" aria-describedby="online-notice" class="text-btn" hidden>用 DeepL 翻译选文</button></div>
+        <p id="online-notice" hidden>翻译会将选文发送给 DeepL。请勿提交个人信息或机密内容。<a href="https://www.deepl.com/en/privacy" target="_blank" rel="noopener noreferrer">隐私政策</a></p>
         <details id="card-family" hidden>
           <summary>词汇家族</summary>
           <div class="family-card-body"></div>
@@ -470,6 +471,10 @@
     <div class="history-options">
       <label class="keep-label"><input type="checkbox" autocomplete="off" id="save-copy" checked>为新打开的 PDF 保存浏览器副本</label>
       <p id="save-info"></p>
+      <div class="privacy-actions">
+        <button type="button" class="text-btn" id="clear-removed">清理已移除书籍的记录</button>
+        <button type="button" class="text-btn" id="clear-lookups">清除全部查词记录</button>
+      </div>
     </div>
   </dialog>
   <dialog id="reconnect" class="sheet" aria-labelledby="resume-heading">
@@ -486,6 +491,7 @@
       <h3>内置英汉词典</h3>
       <p id="dict-info"></p>
       <p class="dict-license">Open Dictionary v2.0 由 ahpxex 制作，源自 English Wiktionary 贡献者的内容。<a href="./dictionary/open/NOTICE.txt" target="_blank" rel="noopener">数据来源与改动</a> · <a href="./dictionary/open/CC-BY-SA-4.0.txt" target="_blank" rel="noopener">CC BY-SA 4.0</a></p>
+      <p class="dict-license">词汇家族的补充短译参照 ECDICT 选编。© 2025 Linwei · <a href="https://github.com/skywind3000/ECDICT/blob/39cfb9672c0906b63569e0453c2e6abfb9ab182a/LICENSE" target="_blank" rel="noopener noreferrer">MIT 许可</a></p>
       <h3>自定义词库<span class="counter" id="custom-total"></span></h3>
       <p>导入 UTF-8 编码的 CSV。前两列为 <code>word,definition</code>，可按模板补充英美音标、词性、双语例句和词形。自定义释义优先显示，重新导入同词会替换旧的自定义内容。</p>
       <div class="row">
@@ -497,6 +503,7 @@
       <div id="import-status" role="status"></div>
       <h3>在线翻译<span id="online-status" class="counter">未启用</span></h3>
       <p id="online-info">可选用 DeepL 翻译短语或句子。密钥保留在本地服务端，配置方法见项目说明。</p>
+      <p>选文会发送给第三方。使用前请阅读 <a href="https://www.deepl.com/en/privacy" target="_blank" rel="noopener noreferrer">DeepL 隐私政策</a>，尤其是第 3、4 和 13 节。</p>
     </div>
   </dialog>
   <dialog id="guide" class="sheet">
@@ -535,14 +542,19 @@
       <p>点击右上角的「隐藏生词本」可扩大 PDF 阅读区，点击同一位置的「显示生词本」可恢复侧栏。窄窗口下点击右上角的书签图标打开生词本。</p>
       <p>点击生词本底部的「全部生词」，可在新标签页查看所有收藏。两处生词列表都会显示词典收录的音标。点击「全部生词」中的单词，可查看全部释义。点击「隐藏中文释义」后，点击任一行的「查看释义」就能单独核对这个词。点击「显示中文释义」可恢复全部释义。</p>
       <h3>本地保存</h3>
-      <p>搜索或筛选后可用「导出筛选结果 CSV」只下载当前结果。「导出 CSV」仍下载全表，两种导出都包含完整释义。</p>
+      <p>「导出 CSV」导出全表，「导出筛选结果 CSV」只导出当前结果。两者都可以仅导出单词和短语。完整记录包含全部释义、原句、PDF 文件名和页码。</p>
+      <p>「最近阅读」中可清除全部查词记录，或清理已移除书籍的查词和章节记录。移除书籍时可勾选同步清理。生词及其原句、来源和复习进度仍保留。</p>
       <p>默认在本机浏览器保存 PDF 副本。打开文件前取消勾选可改为关联原文件，浏览器可能需要重新授权。PDF 及书签不会上传。生词、复习进度和自定义词库保存在当前浏览器的 IndexedDB 中。清除站点数据或关闭无痕窗口可能丢失记录，请定期导出生词。CSV 不含复习进度。</p>
       <button class="secondary" id="open-sample">打开示例 PDF</button>
     </div>
   </dialog>
   <dialog id="confirm" class="sheet">
     <div class="sheet-heading"><h2>确认删除</h2></div>
-    <div class="dialog-content"><p></p><div class="row"><button class="secondary" data-close>取消</button><button id="confirm-action" class="primary">确认删除</button></div></div>
+    <div class="dialog-content">
+      <p></p>
+      <label class="keep-label" hidden><input type="checkbox" id="confirm-extra" autocomplete="off"><span id="confirm-option"></span></label>
+      <div class="row"><button class="secondary" data-close>取消</button><button id="confirm-action" class="primary">确认删除</button></div>
+    </div>
   </dialog>
   <div id="toast" role="status" hidden></div>
 </body>

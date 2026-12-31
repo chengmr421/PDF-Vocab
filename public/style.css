@@ -94,7 +94,22 @@ main { height: calc(100dvh - var(--header)); display: grid; grid-template-column
 #paper { width: fit-content; min-width: 100%; padding: 24px 30px 44px }
 .pdf-page { background: white; position: relative; margin: 0 auto; box-shadow: 0 1px 3px #182f351a,0 4px 18px #233e450d; overflow: hidden; isolation: isolate }
 .pdf-page canvas { display: block; width: 100%; height: 100% }
-/* Text layer layout adapted from Mozilla PDF.js 6.5.438, Apache-2.0. */
+/* Copyright 2014 Mozilla Foundation
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+/* Text layer layout adapted from Mozilla PDF.js 6.5.438 (Apache-2.0).
+ * PDF Vocab changed the text layout and selection styling. */
 .textLayer {
   mix-blend-mode: multiply;
   position: absolute; inset: 0; line-height: 1; overflow: clip; text-align: initial;
@@ -190,9 +205,18 @@ dialog::backdrop { background: #18292d50; backdrop-filter: blur(2px) }
 .counter { margin-left: 10px; display: inline-block; font-weight: 500; vertical-align: 1px }
 .row { gap: 15px; flex-wrap: wrap }
 code { color: #386357; font-size: 13px; background: #f0f4f3; padding: 1px 4px; border-radius: 4px }
-#confirm { width: 360px }
+#confirm { width: 410px }
+#confirm .keep-label { margin-top: 14px; white-space: normal; line-height: 1.6; align-items: flex-start; color: var(--ink) }
+#confirm-extra { flex: none; margin-top: 3px }
+.privacy-actions { display: flex; gap: 6px 18px; flex-wrap: wrap; margin-top: 10px }
+.privacy-actions .text-btn { padding: 4px 0; font-size: 13px }
+#online-notice { margin: 4px 0 10px; font-size: 12px; line-height: 1.65; color: #725524 }
+#online-notice a { color: var(--deep); white-space: nowrap }
 #confirm .row { justify-content: flex-end }
 #confirm-action { background: var(--red) }
+.csv-options { width: 405px }
+.csv-options .dialog-content > button { width: 100%; margin-top: 10px }
+.csv-options button + p { border-top: 1px solid var(--line); padding-top: 16px; margin-top: 19px }
 #import-status { font-size: 13px; color: var(--deep); margin-top: 12px }
 .error,.danger { color: var(--red) !important }
 #card { display: flex; flex-direction: column; position: fixed; width: 382px; z-index: 10; border-radius: 14px; font-size: 13px }

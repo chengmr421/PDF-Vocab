@@ -377,7 +377,7 @@ async function search(app) {
   await v.fill('#find-word','ＦＯＲＥＳＴ 11');
   assert.equal(await v.textContent('#matches'),'找到 111 条');
   assert.equal(await v.locator('.term').first().textContent(),'forest 11');
-  const [file] = await Promise.all([v.waitForEvent('download'),v.click('#export-words')]);
+  const [file] = await Promise.all([v.waitForEvent('download'),v.click('#export-words').then(() => v.click('#csv-full'))]);
   const {parseCsv} = await import('../public/core.mjs');
   const output = [...parseCsv(fs.readFileSync(await file.path(),'utf8'))];
   assert.equal(output.length,5002);

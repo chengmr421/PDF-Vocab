@@ -15,7 +15,7 @@ namespace PdfVocab {
         const string OpenUrl = "https://github.com/ahpxex/open-dictionary/releases/download/v2.0/";
         const string EcdictUrl = "https://raw.githubusercontent.com/skywind3000/ECDICT/39cfb9672c0906b63569e0453c2e6abfb9ab182a/";
         const string BlobUrl = "https://api.github.com/repos/skywind3000/ECDICT/git/blobs/";
-        const string Release = "https://github.com/chengmr421/PDF-Vocab/releases/download/v1.2.0/";
+        const string Release = "https://github.com/chengmr421/PDF-Vocab/releases/download/v1.2.1/";
         const string Check = @"scripts\installer\resources.mjs ";
         public static bool InPlace {
             get {
@@ -126,7 +126,7 @@ namespace PdfVocab {
 
         void Transfer(string url, string target) {
             var request = WebRequest.CreateHttp(url);
-            request.UserAgent = "PDF-Vocab-Setup/1.2.0";
+            request.UserAgent = "PDF-Vocab-Setup/1.2.1";
             request.Accept = url.StartsWith(BlobUrl) ? "application/vnd.github.raw+json" : "*/*";
             request.Timeout = 30000;
             request.ReadWriteTimeout = 60000;

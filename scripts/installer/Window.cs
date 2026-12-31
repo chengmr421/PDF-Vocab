@@ -11,8 +11,8 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("PDF 生词本安装向导")]
 [assembly: AssemblyProduct("PDF 生词本")]
-[assembly: AssemblyVersion("1.2.0.0")]
-[assembly: AssemblyInformationalVersion("1.2.0")]
+[assembly: AssemblyVersion("1.2.1.0")]
+[assembly: AssemblyInformationalVersion("1.2.1")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 chengmr421")]
 
 namespace PdfVocab {
@@ -60,7 +60,7 @@ namespace PdfVocab {
 
         public Window() {
             SuspendLayout();
-            Text = "PDF 生词本 v1.2.0 · 安装向导";
+            Text = "PDF 生词本 v1.2.1 · 安装向导";
             Font = Face(10);
             ForeColor = Ink;
             BackColor = Color.White;

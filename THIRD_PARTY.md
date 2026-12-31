@@ -8,7 +8,7 @@
 
 项目使用 `public/vendor/pdfjs/` 下的预构建模块、Worker、CMap、标准字体、ICC 和 WebAssembly 解码文件。`public/style.css` 中的文字层样式基于该版本的 `web/pdf_viewer.css` 适配。PDF.js 使用 Apache License 2.0，完整文本见 `public/vendor/pdfjs/LICENSE`。CMap、字体、色彩和图像解码资源各自的许可及版权信息保留在对应目录下的 `LICENSE*` 文件中。
 
-- `cmaps/` 保留 Adobe 版权和再分发条件，`iccs/` 随附 CC0 文本。`standard_fonts/` 的 Foxit 字体和 `wasm/` 的 JBIG2、OpenJPEG、QCMS、QuickJS 使用各自子目录的许可文件。保留原来的许可和版权信息，也保留 PDF.js 文字层样式的修改标记。改编文字层的原版版权及许可标记保留于 public/style.css。[Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0)
+- `cmaps/` 保留 Adobe 版权和再分发条件，`iccs/` 随附 CC0 文本。`standard_fonts/` 的 Foxit 字体和 `wasm/` 的 JBIG2、OpenJPEG、QCMS、QuickJS 使用各自子目录的许可文件。保留原来的许可和版权信息，也保留 PDF.js 文字层样式的修改标记。[改编的文字层](public/style.css) 保留[上游样式](https://github.com/mozilla/pdf.js/blob/v6.5.438/web/text_layer_builder.css)的 Copyright 2014 Mozilla Foundation 声明和 Apache 2.0 许可头，注明本项目对文字布局和选择样式的修改。v1.1.0 和 v1.2.0 中该文件曾遗漏原版权头，v1.2.1 已恢复。[Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0)
 - 标准字体及其许可由用户从该版 PDF.js 官方包提取。其 `LiberationSans-*.ttf` 属于 Liberation Sans **1.07.4**，适用 GPL v2 和字体例外。若今后公开分发这些 TTF，请按 GPL v2 第 3 条提供对应源码。上游分别提供 TTF 二进制包和 SFD 源码包。[Mozilla 字体核对](https://github.com/mozilla/pdf.js/commit/4315a4be3168373e6c674fbf6723a20c50994f80) · [Liberation 1.07 系列下载](https://github.com/liberationfonts/liberation-1.7-fonts) · [GPL v2 第 3 条](https://www.gnu.org/licenses/old-licenses/gpl-2.0.html)
 
 ## Open Dictionary v2.0 英汉词典
@@ -23,6 +23,12 @@
 | --- | --- |
 | `distribution.jsonl.gz` | `69af69cdc685b5dce465613d1cc8fffb598eb46714f57cf73bd6606c2ceb7e43` |
 | `distribution.jsonl` | `95026a4b78aa83f1f32481e8ff30ea3f7d942b648b3d6e66ef64ca3a194cb66e` |
+
+### 随程序提供的常用词汇家族补充表
+
+[family-seed.mjs](public/family-seed.mjs) 单独包含 287 个常用成员，供完整索引不可用时查询。英文词形、词性及分支沿用本项目 [v1.2.0 的补充表](https://github.com/chengmr421/PDF-Vocab/blob/v1.2.0/public/family-seed.mjs)。v1.2.1 对照下文固定提交的 ECDICT，重新选择常用中文义项，并对部分短译做了精简、改写或语境补充。保留 ECDICT 的 MIT 许可及署名（Copyright (c) 2025 Linwei），见 [许可全文](public/dictionary/LICENSE)。
+
+公开版单独的补充表及编排修改按 MIT 提供。将其与 Open Dictionary 的派生关系合并生成的家族索引，按 CC BY-SA 4.0 分发，同时保留 ECDICT 的署名及许可。重新分发索引请附上上述许可、来源与改动说明。
 
 ## ECDICT 英汉词典
 

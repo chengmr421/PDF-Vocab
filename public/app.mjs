@@ -84,13 +84,18 @@ $('hide-notes').onclick = $('shade').onclick = closeDrawer;
 narrow.addEventListener('change', () => updateNotes());
 updateNotes();
 
-function ask(title, message, action, callback) {
+function ask(title, message, action, callback, option = '') {
   $('confirm').querySelector('h2').textContent = title;
   $('confirm').querySelector('p').textContent = message;
+  const checkbox = $('confirm-extra');
+  checkbox.checked = false;
+  checkbox.parentElement.hidden = !option;
+  $('confirm-option').textContent = option;
   $('confirm-action').textContent = action;
   $('confirm-action').onclick = async () => {
+    const selected = !!option && checkbox.checked;
     $('confirm').close();
-    try { await callback(); } catch { storageError(); }
+    try { await (option ? callback(selected) : callback()); } catch { storageError(); }
   };
   $('confirm').showModal();
 }
@@ -223,6 +228,7 @@ function showOnlineButton() {
   $('online').hidden = !online || current?.kind !== 'selection' ||
     current.record.word.trim() !== $('word').value.trim();
   $('online').disabled = !!onlineRequest;
+  $('online-notice').hidden = $('online').hidden;
   $('online').textContent = onlineRequest ? '翻译中…' : '用 DeepL 翻译选文';
 }
 function cancelTranslation() {
@@ -239,7 +245,6 @@ function detachSelection() {
 }
 function closeCard() {
   if (card.hidden) return;
-  if (current?.typedLookup) countLookup(current.typedLookup);
   card.hidden = true;
   cardFamily.setWord();
   known.card();
@@ -417,8 +422,8 @@ function resetSuggestion() {
   $('definition').value = '';
 }
 // A selection or an explicit search is one lookup. Keep only the last
-// automatic typed query in a manual draft, never each prefix or background
-// dictionary work (IPA, editor reloads, preview, switching senses).
+// automatic query of a saved manual entry. Discarding a draft leaves
+// no automatic query in the lookup history.
 function countLookup(term,source) {
   const key = lookupKey(term);
   if (!/^[a-z]+(?:['-][a-z]+)*(?: [a-z]+(?:['-][a-z]+)*){0,3}$/.test(key)) return;
@@ -606,6 +611,7 @@ $('word-form').onsubmit = async event => {
     const title = session.customChapter ? chapter : chapter || await session.chapterReady;
     if (title || session.customChapter || !editing || record.chapter !== undefined) entry.chapter = title || '';
     await records.save(entry,editing ? record : undefined);
+    if (session.typedLookup) countLookup(session.typedLookup);
     const active = current === session;
     if (active) {
       closeCard();
@@ -760,7 +766,7 @@ async function status() {
     showOnlineButton();
     if (online) {
       $('online-status').textContent = '已配置';
-      $('online-info').textContent = '点击查词卡片中的「用 DeepL 翻译选文」后，才会将最初选中的文本发给 DeepL。不会发送文件、原句栏或生词记录。';
+      $('online-info').textContent = '点击「用 DeepL 翻译选文」才会发送最初选中的文本。不会附带文件、原句栏或生词记录。API Free 和 Pro 的数据处理规则不同，请勿提交个人信息或机密内容。';
     }
   } catch {}
 }

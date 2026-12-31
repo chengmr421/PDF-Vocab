@@ -2,6 +2,7 @@ import {shelf, prefs, getPosition, lifetime, onPositionRemoved} from './reading-
 import {createBookmarks} from './bookmarks.mjs';
 import {createFolderPicker} from './folder-picker.mjs';
 import {sampleName} from './pdf-document.mjs';
+import {clearHistory} from './known-index.mjs';
 
 const $ = id => document.getElementById(id);
 const kinds = {copy:'浏览器副本', link:'关联原文件', manual:'仅记位置'};
@@ -38,7 +39,10 @@ export function createBooks({reader, ask, toast, onShelfChange, onPreview}) {
     if (recent.open) list();
     onShelfChange?.();
   }
-  changes?.addEventListener('message', e => removedElsewhere(e.data.id,e.data.lifetime));
+  changes?.addEventListener('message', e => {
+    if (e.data.cleared) onShelfChange?.();
+    else removedElsewhere(e.data.id,e.data.lifetime);
+  });
   onPositionRemoved(removedElsewhere);
   let copies = prefs.get('copy') !== false;
   function syncMode(value) {
@@ -252,6 +256,29 @@ export function createBooks({reader, ask, toast, onShelfChange, onPreview}) {
     return promptAgain(item,null,'没有可用的浏览器副本或文件关联。请选择原 PDF，打开后将定位到收藏位置。',item);
   }
 
+  async function clean(matchesBook) {
+    try {
+      await clearHistory(matchesBook);
+      changes?.postMessage({cleared:true});
+      toast(matchesBook ? '已清理对应书籍的查词和章节记录' : '已清除全部查词记录');
+    } catch {
+      toast('部分记录可能仍在。请检查浏览器存储权限，再从「最近阅读」重试清理。',true);
+    } finally {
+      onShelfChange?.();
+    }
+  }
+  $('clear-removed').onclick = () => ask('清理已移除书籍的记录',
+    '永久清除已从最近阅读移除的书籍所对应的查词记录、章节统计、分章设置和旧记录关联。保留生词、原句、来源和复习进度。此操作无法撤销。',
+    '确认清理',async () => {
+      await pendingSave;
+      const keep = new Set((await shelf.list()).map(doc => doc.id));
+      keep.add('sample');
+      await clean(id => !keep.has(id));
+    });
+  $('clear-lookups').onclick = () => ask('清除全部查词记录',
+    '永久清除所有书籍及手动查询的词语、位置和次数。查词计数将重新开始。保留生词、章节统计、复习进度和自测结果。此操作无法撤销。',
+    '确认清除',() => clean());
+
   async function list() {
     await pendingSave;
     const target = $('recent-list');
@@ -286,7 +313,7 @@ export function createBooks({reader, ask, toast, onShelfChange, onPreview}) {
       remove.title = '移除这份文档的阅读数据';
       remove.innerHTML = '<svg><use href="./assets/icons.svg#trash"/></svg>';
       remove.onclick = () => ask('移除阅读记录','将移除「' + filename +
-        '」在此浏览器中的副本或关联、阅读进度和个人书签。磁盘上的原文件和生词本会保留。','确认移除',async () => {
+        '」在此浏览器中的副本或关联、阅读进度和个人书签。磁盘原件、生词及其原句和来源会保留。默认保留查词和章节记录。','确认移除',async erase => {
         if (!await shelf.remove(meta)) {
           toast('阅读记录已在其他页面更改，请核对最新列表。',true);
           return list();
@@ -301,9 +328,10 @@ export function createBooks({reader, ask, toast, onShelfChange, onPreview}) {
           reader.forgetPosition();
           await sample(false);
         }
-        onShelfChange?.();
+        if (erase) await clean(book => book === id);
+        else onShelfChange?.();
         await list();
-      });
+      },'同时清除本书的查词记录、章节统计、分章设置和旧记录关联（无法撤销）');
       row.append(button,remove);
       target.append(row);
     }

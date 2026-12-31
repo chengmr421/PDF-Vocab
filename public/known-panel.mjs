@@ -1,5 +1,5 @@
 import {keyOf} from './core.mjs';
-import {download} from './downloads.mjs';
+import {chooseCsv,download} from './downloads.mjs';
 import {createKnownIndex} from './known-index.mjs';
 import {spelling,chapterPages} from './known-words.mjs';
 import {studyStore} from './storage.mjs';
@@ -131,6 +131,10 @@ export function createKnownPanel({reader,toast,ask,closeDrawer,reopen,onReady,le
     closeDrawer();
     if (!dialog.open) dialog.showModal();
     choose('words');
+    readLookups();
+    search.focus({preventScroll:true});
+  }
+  function readLookups() {
     $('quiz-start').disabled = true;
     studyStore.lookups().then(entries => {
       $('quiz-start').disabled = false;
@@ -138,7 +142,6 @@ export function createKnownPanel({reader,toast,ask,closeDrawer,reopen,onReady,le
       detect();
       if (dialog.open && view !== 'chapters') draw(false);
     }).catch(() => toast('暂时无法读取查词次数。',true));
-    search.focus({preventScroll:true});
   }
   $('open-known').onclick = open;
   $('recount-known').onclick = () => {
@@ -229,14 +232,18 @@ export function createKnownPanel({reader,toast,ask,closeDrawer,reopen,onReady,le
   $('sort-known').onclick = () => { sort = 'az'; page = 0; draw(true); };
   $('sort-hits').onclick = () => { sort = 'hits'; page = 0; draw(true); };
   $('known-export').onclick = () => {
-    if (view === 'suspect') {
-      const rows = filtered.map(r => [r.word,labels[r.source],r.count,r.books.size,queries(r.word),
-        state.checks.get(r.word)?.failed ? '自测未通过' : '多次查词'].join(','));
-      download('疑似未掌握.csv','\ufeff单词,来源,出现次数,涉及书籍,查词次数,原因\r\n'+rows.join('\r\n')+'\r\n');
-      return;
-    }
-    const rows = filtered.map(r => [r.word,labels[r.source],r.count,r.books.size].join(','));
-    download('已掌握词库.csv','\ufeff单词,来源,出现次数,涉及书籍\r\n' + rows.join('\r\n') + '\r\n');
+    const list = filtered, suspect = view === 'suspect';
+    const title = suspect ? '疑似未掌握' : '已掌握词库';
+    const columns = '来源、出现次数、涉及书籍数' + (suspect ? '、查词次数和疑似未掌握的原因' : '');
+    chooseCsv(list,title,'完整记录另含' + columns + '。这些信息会透露学习情况。',() => {
+      const header = '单词,来源,出现次数,涉及书籍' + (suspect ? ',查词次数,原因' : '');
+      const rows = list.map(r => {
+        const fields = [r.word,labels[r.source],r.count,r.books.size];
+        if (suspect) fields.push(queries(r.word),state.checks.get(r.word)?.failed ? '自测未通过' : '多次查词');
+        return fields.join(',');
+      });
+      download(title+'.csv','\ufeff'+header+'\r\n'+rows.join('\r\n')+'\r\n');
+    });
   };
 
   function chapterRow(book,section,current) {
@@ -344,7 +351,11 @@ export function createKnownPanel({reader,toast,ask,closeDrawer,reopen,onReady,le
     panel.scrollTop = reset ? 0 : oldTop;
   }
   return {
-    open,update:index.update,refresh:index.refresh,
+    open,update:index.update,
+    refresh() {
+      if (dialog.open) readLookups();
+      index.refresh();
+    },
     get state() { return state; },
     source:term => state?.library.words.get(state.root(spelling(term)))?.source,
     confirm:words => index.setMany(words.map(word => ['word',word]),'manual'),

@@ -3,6 +3,8 @@ import {sampleName,pdfTask,readChapters} from './pdf-document.mjs';
 import {wordForms} from './word-matches.mjs';
 import {wordRoots,groupSources,library,readingEvidence} from './known-words.mjs';
 import {scanBook,pages,boundaries} from './known-scan.mjs';
+import {studyStore} from './storage.mjs';
+import {termKey} from './learning.mjs';
 
 // Separate stores keep derived counts and user decisions independent. No
 // upgrade, rewrite or deletion of the original vocabulary/reading DBs.
@@ -22,8 +24,8 @@ async function access(store,mode,run) {
   }).catch(error => { connection = null; throw error; }));
   return new Promise((resolve,reject) => {
     const tx = db.transaction(store,mode);
-    const req = run(tx.objectStore(store));
-    tx.oncomplete = () => resolve(req.result);
+    const req = run(...[store].flat().map(name => tx.objectStore(name)));
+    tx.oncomplete = () => resolve(req?.result);
     tx.onabort = () => reject(tx.error);
   });
 }
@@ -88,7 +90,12 @@ async function analyze({id,reader,items,rules,root,hasForms,force,check,progress
     check();
     const data = await scanBook({doc,outline,items,rules,root,previous:reuse,check,progress,splits});
     check();
-    await access('books','readwrite',s => s.put({...data,stamp},id));
+    // An open tab may finish a scan after another tab removed this PDF.
+    // Keep the current view usable, but don't recreate a removed cache.
+    if (id === 'sample' || await shelf.get(id)) {
+      check();
+      await access('books','readwrite',s => s.put({...data,stamp},id));
+    }
     return data;
   } catch (error) {
     check();
@@ -114,6 +121,43 @@ function decorateChapters(data,items,rules) {
     const limit = byId.get(chapter.until?.id);
     chapter.lastWord = limit?.anchor?.quote || limit?.surface || limit?.word;
   }
+}
+
+// A book cleanup is scoped by document fingerprint, never by filename.
+// With no predicate, clear only the lookup history (including manual searches).
+export async function clearHistory(matchesBook) {
+  const removed = new Map();
+  if (matchesBook) {
+    const {root} = await dictionaryIndex();
+    const counts = await studyStore.clearLookups(matchesBook);
+    for (const [term,n] of counts) {
+      const key = termKey(term,root);
+      removed.set(key,(removed.get(key) || 0) + n);
+    }
+  } else await studyStore.clearLookups();
+  await access(['settings','books'],'readwrite',(settings,books) => {
+    if (matchesBook) {
+      const keys = books.getAllKeys();
+      keys.onsuccess = () => {
+        for (const id of keys.result) if (matchesBook(id)) books.delete(id);
+      };
+    }
+    const scan = settings.openCursor();
+    scan.onsuccess = () => {
+      const cursor = scan.result;
+      if (!cursor) return;
+      const {key,value} = cursor.value;
+      const [kind,id] = key;
+      if (kind === 'check') {
+        // Keep quiz dates and results, but don't charge future queries
+        // against a baseline that includes deleted history.
+        const queries = matchesBook ? Math.max(0,value.queries - (removed.get(id) || 0)) : 0;
+        if (value.queries && value.queries !== queries) cursor.update({key,value:{...value,queries}});
+      } else if (matchesBook && (kind === 'link' ? matchesBook(value) :
+        (kind === 'pages' || kind === 'chapter') && matchesBook(id))) cursor.delete();
+      cursor.continue();
+    };
+  });
 }
 
 // The vocabulary tab uses the same verified cache as the reader. Do not

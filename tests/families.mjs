@@ -9,6 +9,11 @@ import {wordRoots,library} from '../public/known-words.mjs';
 
 const data = JSON.parse(gunzipSync(readFileSync(new URL('../public/dictionary/open/families.json.gz', import.meta.url))));
 assert.equal(data.version,1);
+assert.equal(data.seedRevision,2);
+assert.match(data.supplement,/ECDICT.*MIT.*Linwei/);
+assert.equal(new Set(seedRows().map(row => row[0])).size,287);
+const generated = new Map(data.rows.map(row=>[row[0],row.slice(0,4)]));
+for (const row of seedRows()) assert.deepEqual(generated.get(row[0]),row);
 const index = indexFamilies(data.rows);
 assert.ok(index.groups.length>1900 && index.byWord.size>4800);
 assert.ok(index.groups.every(g=>g.members.length>1));

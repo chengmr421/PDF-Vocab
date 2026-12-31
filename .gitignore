@@ -22,3 +22,38 @@
 *.sqlite*
 *.log
 *.key
+
+# Local documents, study exports, archives and browser data
+*.[pP][dD][fF]
+!/public/assets/sample.pdf
+*.[cC][sS][vV]
+*.[tT][sS][vV]
+*.xlsx
+*.ods
+*.docx
+*.epub
+*.zip
+*.7z
+*.bak
+*.backup
+*.db
+*.db-*
+/local-data/
+/private/
+/exports/
+/backups/
+/downloads/
+browser-profile*/
+user-data/
+profiles/
+IndexedDB/
+Local Storage/
+Session Storage/
+
+# Also catch keys saved with a hidden Windows extension
+deepl.key*
+*.pem
+*.pfx
+*.p12
+credentials*.json
+secrets*.json

@@ -45,6 +45,9 @@ async function test() {
   await page.fill('#sentence','This field must not leave the browser.');
   await page.fill('#definition','保留我的修改');
   assert.equal(sent.length,0);
+  assert.match(await page.innerText('#online-notice'),/发送给 DeepL.*个人信息/);
+  assert.equal(await page.getAttribute('#online-notice a','href'),'https://www.deepl.com/en/privacy');
+  assert.equal(await page.getAttribute('#online-notice a','rel'),'noopener noreferrer');
   await page.click('#online');
   await page.waitForSelector('.choice:has-text("模拟译文")');
   assert.deepEqual(sent,[{url:'https://api-free.deepl.com/v2/translate',auth:true,

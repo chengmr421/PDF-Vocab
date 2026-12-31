@@ -116,15 +116,15 @@ export function dictionaryRows(text) {
   return [...entries.values()];
 }
 
-export function recordsCsv(records) {
+export function recordsCsv(records, wordsOnly = false) {
   function quote(raw) {
     let value = String(raw ?? '');
     // A quoted cell can still be a formula when opened by a spreadsheet.
     if (/^\s*[=+@-]/.test(value)) value = "'" + value;
     return '"' + value.replace(/"/g, '""') + '"';
   }
-  const rows = [['单词或短语', '释义', '原句', 'PDF 文件名', '页码']];
-  for (const r of records) rows.push([r.word, r.definition, r.sentence, r.filename, r.page]);
+  const rows = [wordsOnly ? ['单词或短语'] : ['单词或短语', '释义', '原句', 'PDF 文件名', '页码']];
+  for (const r of records) rows.push(wordsOnly ? [r.word] : [r.word, r.definition, r.sentence, r.filename, r.page]);
   return '\ufeff' + rows.map(row => row.map(quote).join(',')).join('\r\n') + '\r\n';
 }
 

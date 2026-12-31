@@ -84,7 +84,11 @@ module.exports = async function known({browser,origin,out}) {
     await shot('words');
     await page.check('#known-frequent');
     assert.deepEqual(await words(),['forest']);
-    const [download] = await Promise.all([page.waitForEvent('download'),page.click('#known-export')]);
+    await page.click('#known-export');
+    const [terms] = await Promise.all([page.waitForEvent('download'),page.click('#csv-terms')]);
+    assert.equal(await fs.readFile(await terms.path(),'utf8'),'\ufeff"单词或短语"\r\n"forest"\r\n');
+    await page.click('#known-export');
+    const [download] = await Promise.all([page.waitForEvent('download'),page.click('#csv-full')]);
     const csv = await fs.readFile(await download.path(),'utf8');
     assert.equal(csv,'\ufeff单词,来源,出现次数,涉及书籍\r\nforest,阅读推定,3,2\r\n');
     await page.uncheck('#known-frequent');
